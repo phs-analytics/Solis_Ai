@@ -7,3 +7,4 @@ export * from "./recorrentes.js";
 export * from "./metas.js";
 export * from "./investimentos.js";
 export * from "./perfil.js";
+export * from "./dividas.js";

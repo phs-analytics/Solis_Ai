@@ -7,8 +7,8 @@ import { listarCartoes } from "./repositorios/cartoes.js";
 import { hojeLocal } from "./home.js";
 
 const DIA_MS = 86_400_000;
-const CHAVE_RELATORIO = "solis_relatorio_semana";
-const CHAVE_MEMORIA = "solis_memoria_em";
+export const CHAVE_RELATORIO = "solis_relatorio_semana";
+export const CHAVE_MEMORIA = "solis_memoria_em";
 
 export type Mov24 = { id: string; quando: string; descricao: string; centavos: number; categoriaId: string | null };
 export type PainelConta = { id: string; nome: string; tipo: TipoConta; saldoCentavos: number; mov24: Mov24[] };

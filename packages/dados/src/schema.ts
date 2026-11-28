@@ -5,7 +5,7 @@
 
 import type { Banco } from "./vault.js";
 
-export const VERSAO_SCHEMA = 7;
+export const VERSAO_SCHEMA = 9;
 
 export async function inicializarSchema(banco: Banco): Promise<void> {
   await banco.withTransactionAsync(async () => {
@@ -28,6 +28,8 @@ export async function inicializarSchema(banco: Banco): Promise<void> {
     if (versaoAtual < 5) await migrar_v5(banco);
     if (versaoAtual < 6) await migrar_v6(banco);
     if (versaoAtual < 7) await migrar_v7(banco);
+    if (versaoAtual < 8) await migrar_v8(banco);
+    if (versaoAtual < 9) await migrar_v9(banco);
   });
 }
 
@@ -235,5 +237,38 @@ async function migrar_v7(banco: Banco): Promise<void> {
 
     INSERT INTO _migracoes (versao, aplicada_em)
     VALUES (7, datetime('now'));
+  `);
+}
+
+// ── Migração v8: dívidas ──
+
+async function migrar_v8(banco: Banco): Promise<void> {
+  await banco.execAsync(`
+    CREATE TABLE IF NOT EXISTS dividas (
+      id             TEXT PRIMARY KEY,
+      tipo           TEXT NOT NULL,
+      credor         TEXT NOT NULL,
+      valor_centavos INTEGER NOT NULL,
+      vencimento     TEXT,
+      negativada     TEXT NOT NULL,
+      taxa_manual    REAL,
+      criado_em      TEXT NOT NULL,
+      atualizado_em  TEXT NOT NULL
+    );
+
+    INSERT INTO _migracoes (versao, aplicada_em)
+    VALUES (8, datetime('now'));
+  `);
+}
+
+// ── Migração v9: dívidas com baixa parcial e quitação ──
+
+async function migrar_v9(banco: Banco): Promise<void> {
+  await banco.execAsync(`
+    ALTER TABLE dividas ADD COLUMN pago_centavos INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE dividas ADD COLUMN quitada_em TEXT;
+
+    INSERT INTO _migracoes (versao, aplicada_em)
+    VALUES (9, datetime('now'));
   `);
 }
