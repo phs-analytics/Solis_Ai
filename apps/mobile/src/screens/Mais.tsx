@@ -1,87 +1,102 @@
+/**
+ * Aba Mais — Configurações do Solis.
+ * Layout em cards agrupados por seção, sem configurações de perfil (tela separada futura).
+ */
 import React, { useEffect, useState } from "react";
-import { Alert, Linking, ScrollView, StyleSheet, Switch, View, Pressable } from "react-native";
-import { Texto as Text, Entrada as TextInput } from "../components/Texto";
-import * as Sharing from "expo-sharing";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import {
-  lerConsentimentoCotacoes, salvarConsentimentoCotacoes, lerChaveBrapi, salvarChaveBrapi, exportarBackup, limparBackupTemporario, lerTema, salvarTema,
-} from "@solis/dados";
+import { lerTema, salvarTema, apagarTudo, apagarDadosSolisAI } from "@solis/dados";
 import type { PreferenciaTema } from "@solis/dados";
 import { SafeScreen } from "../components/SafeScreen";
 import { Icone } from "../components/Icone";
+import type { NomeIcone } from "../components/Icone";
+import { Texto as Text } from "../components/Texto";
 import { useTema, aplicarPreferenciaTema } from "../theme";
-
-const OPCOES_TEMA: [PreferenciaTema, string][] = [["sistema", "Do celular"], ["claro", "Claro"], ["escuro", "Escuro"]];
-import { modeloExiste, baixarModelo, removerModelo } from "../ia/llm";
+import { useAccent, CORES_DESTAQUE } from "../contexto/AccentContext";
+import { modeloExiste, baixarModelo, removerModelo, liberarModelo } from "../ia/llm";
+import { CertezaPopOut } from "../components/CertezaPopOut";
+import { useBanco } from "../contexto/BancoContext";
+import { medir, type Origem } from "../components/PopOut";
+import { useAcoesApp } from "../contexto/AcoesApp";
 import type { RootStackParams } from "../navigation";
 
-type Item = { label: string; desc: string; acao?: () => void };
+type StatusIA = "verificando" | "inativo" | "baixando" | "ativo" | "erro";
 
-async function compartilharBackup() {
-  let caminho: string | null = null;
-  try {
-    caminho = await exportarBackup();
-    await Sharing.shareAsync(caminho, { dialogTitle: "Salvar backup do Solis", mimeType: "application/octet-stream" });
-  } catch {
-    Alert.alert("Não deu para exportar", "Tente novamente.");
-  } finally {
-    if (caminho) await limparBackupTemporario(caminho);
-  }
+/** Card agrupado no estilo iOS Settings — itens com divisórias internas */
+function GrupoCard({ children }: { children: React.ReactNode }) {
+  const c = useTema().cores;
+  return (
+    <View style={[gc.card, { backgroundColor: c.superficie, borderColor: c.borda }]}>
+      {React.Children.map(children, (filho, i) => {
+        const ultimo = i === React.Children.count(children) - 1;
+        return (
+          <View>
+            {filho}
+            {!ultimo && <View style={[gc.div, { backgroundColor: c.borda }]} />}
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
-type StatusIA = "verificando" | "inativo" | "baixando" | "ativo" | "erro";
+/** Linha de navegação → */
+function LinhaNav({ icone, titulo, desc, cor, onPress, value }: {
+  icone: NomeIcone; titulo: string; desc?: string; cor?: string; onPress?: () => void; value?: React.ReactNode;
+}) {
+  const { font, cores: c } = useTema();
+  return (
+    <Pressable onPress={onPress} style={ln.row} accessibilityRole={onPress ? "button" : "none"} accessibilityLabel={titulo}>
+      <View style={[ln.iconeBox, { backgroundColor: (cor ?? c.primario) + "20" }]}>
+        <Icone nome={icone} tamanho={16} cor={cor ?? c.primario} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[font.corpo, { color: c.texto, fontWeight: "600" }]}>{titulo}</Text>
+        {desc && <Text style={[font.legenda, { color: c.textoSuave, marginTop: 1 }]}>{desc}</Text>}
+      </View>
+      {value ?? (onPress && <Text style={{ color: c.textoSuave, fontSize: 18 }}>›</Text>)}
+    </Pressable>
+  );
+}
+
+/** Miniatura visual de tema para o seletor */
+function MiniaturaPhone({ escuro, misto }: { escuro: boolean; misto?: boolean }) {
+  return (
+    <View style={[mp.phone, { overflow: "hidden" }]}>
+      {misto ? (
+        <>
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "#F6F2EA", width: "50%" }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "#1B2632", left: "50%" as unknown as number }]} />
+        </>
+      ) : (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: escuro ? "#1B2632" : "#F6F2EA" }]} />
+      )}
+      <View style={[mp.notch, { backgroundColor: misto ? "rgba(128,128,128,0.3)" : escuro ? "#1B2632" : "#F6F2EA" }]}>
+        <View style={mp.pil} />
+      </View>
+      <View style={{ marginTop: 10, paddingHorizontal: 5, gap: 3 }}>
+        <View style={[mp.b, { width: "60%", backgroundColor: escuro || misto ? "#FFB162" : "#EF6C00" }]} />
+        <View style={[mp.b, { width: "80%", backgroundColor: escuro || misto ? "#2C3B4D" : "#E4DDCF" }]} />
+        <View style={[mp.b, { width: "50%", backgroundColor: escuro || misto ? "#2C3B4D" : "#E4DDCF" }]} />
+      </View>
+    </View>
+  );
+}
 
 export function Mais() {
   const tema = useTema();
   const c = tema.cores;
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
-
-  const ITENS: Item[] = [
-    {
-      label: "Conexão bancária (Meu Pluggy)",
-      desc: "Opcional: traz seus lançamentos automaticamente, uma vez por dia",
-      acao: () => nav.navigate("ConexaoBancaria"),
-    },
-    { label: "Importar extrato", desc: "Arquivo OFX ou CSV do seu banco", acao: () => nav.navigate("Importacao") },
-    {
-      label: "Exportar backup",
-      desc: "Arquivo .solis cifrado. Guarde no Drive para levar a outro celular; abre só com sua senha.",
-      acao: () =>
-        Alert.alert(
-          "Antes de exportar",
-          "Quem pegar este arquivo pode tentar adivinhar sua senha no computador, sem limite de tentativas. " +
-            "Guarde só em lugar seu (seu Drive, pendrive) e não mande para ninguém.",
-          [{ text: "Cancelar", style: "cancel" }, { text: "Entendi, exportar", onPress: compartilharBackup }]
-        ),
-    },
-    { label: "Privacidade e termos", desc: "LGPD, política e termos de uso" },
-    {
-      label: "Sobre o Solis",
-      desc: "Versão, licenças, código aberto",
-      acao: () =>
-        Alert.alert(
-          "Sobre o Solis",
-          "Código aberto sob a licença Apache-2.0.\n\nÍcones: Uicons by Flaticon (flaticon.com/uicons).",
-          [{ text: "Fechar", style: "cancel" }, { text: "Ver Uicons", onPress: () => Linking.openURL("https://www.flaticon.com/uicons") }]
-        ),
-    },
-  ];
+  const { primario, sobrePrimario, corId } = useAccent();
 
   const [statusIA, setStatusIA] = useState<StatusIA>("verificando");
-  const [progresso, setProgresso] = useState(0); // 0–100
+  const [progresso, setProgresso] = useState(0);
   const abortRef = React.useRef<AbortController | null>(null);
-
-  const [cotacoesOnline, setCotacoesOnline] = useState(true);
-  const [chaveBrapi, setChaveBrapi] = useState("");
-  const [chaveSalva, setChaveSalva] = useState(false);
-
   const [temaEscolhido, setTemaEscolhido] = useState<PreferenciaTema>("sistema");
 
   useEffect(() => {
     setStatusIA(modeloExiste() ? "ativo" : "inativo");
-    lerConsentimentoCotacoes().then(setCotacoesOnline).catch(() => {});
-    lerChaveBrapi().then((k) => setChaveSalva(!!k)).catch(() => {});
     lerTema().then(setTemaEscolhido).catch(() => {});
   }, []);
 
@@ -91,194 +106,243 @@ export function Mais() {
     salvarTema(v).catch(() => {});
   }
 
-  async function guardarChaveBrapi() {
-    const v = chaveBrapi.trim();
-    await salvarChaveBrapi(v || null);
-    setChaveSalva(!!v); setChaveBrapi("");
-    Alert.alert(v ? "Chave salva" : "Chave removida", v ? "O histórico de qualquer ativo já aparece em Investimentos." : "O histórico volta a aparecer só para os ativos de teste da brapi.");
-  }
-
-  function alternarCotacoes(ativo: boolean) {
-    setCotacoesOnline(ativo);
-    salvarConsentimentoCotacoes(ativo).catch(() => setCotacoesOnline(!ativo));
-  }
-
   async function ativarIA() {
-    Alert.alert(
-      "Ativar IA avançada",
-      "Vai baixar cerca de 1,1 GB. Recomendamos usar Wi-Fi. Continuar?",
-      [
-        { text: "Cancelar", style: "cancel" },
-        {
-          text: "Baixar",
-          onPress: async () => {
-            const ctrl = new AbortController();
-            abortRef.current = ctrl;
-            setStatusIA("baixando");
-            setProgresso(0);
-            try {
-              await baixarModelo(
-                ({ baixado, total }) =>
-                  setProgresso(total > 0 ? Math.round((baixado / total) * 100) : 0),
-                ctrl.signal
-              );
-              setStatusIA("ativo");
-            } catch {
-              setStatusIA("erro");
-            }
-          },
-        },
-      ]
-    );
-  }
-
-  async function desativarIA() {
-    Alert.alert("Remover IA avançada", "O modelo será apagado do aparelho. Deseja continuar?", [
+    Alert.alert("Ativar IA avançada", "Vai baixar cerca de 1,1 GB. Recomendamos usar Wi-Fi. Continuar?", [
       { text: "Cancelar", style: "cancel" },
       {
-        text: "Remover",
-        style: "destructive",
+        text: "Baixar",
         onPress: async () => {
-          abortRef.current?.abort();
-          removerModelo();
-          setStatusIA("inativo");
+          const ctrl = new AbortController();
+          abortRef.current = ctrl;
+          setStatusIA("baixando");
           setProgresso(0);
+          try {
+            await baixarModelo(({ baixado, total }) => setProgresso(total > 0 ? Math.round((baixado / total) * 100) : 0), ctrl.signal);
+            setStatusIA("ativo");
+          } catch {
+            setStatusIA("erro");
+          }
         },
       },
     ]);
   }
 
+  const banco = useBanco();
+  const [removerIAAberto, setRemoverIAAberto] = useState(false);
+  const [origemIA, setOrigemIA] = useState<Origem | null>(null);
+  const alvoIA = React.useRef<Parameters<typeof medir>[0] | null>(null);
+  async function desativarIA() { setOrigemIA(await medir(alvoIA.current)); setRemoverIAAberto(true); }
+  /** Apaga o modelo do aparelho e tudo que a Solis AI guardou no banco. Devolve erro ou null. */
+  async function removerSolisAIAgora(): Promise<string | null> {
+    try {
+      abortRef.current?.abort();
+      removerModelo();
+      await apagarDadosSolisAI(banco);
+      if (modeloExiste()) return "Não deu para apagar o modelo. Tente de novo.";
+      setStatusIA("inativo"); setProgresso(0);
+      return null;
+    } catch {
+      return "Não deu para remover agora. Tente de novo.";
+    }
+  }
+
+  const { apagouTudo } = useAcoesApp();
+  const [apagarAberto, setApagarAberto] = useState(false);
+  const [origemApagar, setOrigemApagar] = useState<Origem | null>(null);
+  const alvoApagar = React.useRef<Parameters<typeof medir>[0] | null>(null);
+  async function abrirApagar() { setOrigemApagar(await medir(alvoApagar.current)); setApagarAberto(true); }
+  /** Devolve uma mensagem de erro, ou null quando apagou e o app voltou ao cadastro. */
+  async function apagarTudoAgora(): Promise<string | null> {
+    try {
+      abortRef.current?.abort();
+      liberarModelo();
+      const restos = await apagarTudo();
+      if (restos.length) return `Não deu para apagar tudo (${restos.join(", ")}). Tente de novo.`;
+      apagouTudo();
+      return null;
+    } catch {
+      return "Não deu para apagar agora. Tente de novo.";
+    }
+  }
+
+  const corInfo = CORES_DESTAQUE.find((x) => x.id === corId);
   const labelStatus: Record<StatusIA, string> = {
-    verificando: "Verificando...",
-    inativo: "Não ativada",
-    baixando: `Baixando... ${progresso}%`,
-    ativo: "Ativa",
+    verificando: "Verificando...", inativo: "Não ativada",
+    baixando: `Baixando… ${progresso}%`, ativo: "Ativa no aparelho (~1,1 GB)",
     erro: "Erro no download — tente novamente",
   };
 
+  const OPCOES_TEMA: Array<{ id: PreferenciaTema; rotulo: string }> = [
+    { id: "sistema", rotulo: "Sistema" }, { id: "claro", rotulo: "Claro" }, { id: "escuro", rotulo: "Escuro" },
+  ];
+
   return (
     <SafeScreen>
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-      <View style={[s.cabecalho, { paddingHorizontal: tema.spacing.lg }]}>
-        <Text style={[tema.font.titulo, { color: c.texto }]}>Mais</Text>
-      </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+        {/* Cabeçalho */}
+        <View style={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 }}>
+          <Text style={[tema.font.titulo, { color: c.texto, fontSize: 26, fontWeight: "800" }]}>Configurações</Text>
+        </View>
 
-      {/* Bloco Solis AI avançada */}
-      <View style={[s.blocoIA, { backgroundColor: c.superficie, borderColor: c.borda, marginHorizontal: tema.spacing.lg }]}>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Icone nome="sparkles" tamanho={16} cor={c.primario} />
-            <Text style={[tema.font.corpo, { color: c.texto, fontWeight: "700" }]}>Solis AI avançada</Text>
+        {/* ── Seção 1: Aparência ─────────────────────── */}
+        <Secao titulo="APARÊNCIA">
+          {/* Seletor de tema — 3 miniaturas */}
+          <View style={[gc.card, { backgroundColor: c.superficie, borderColor: c.borda, padding: 14 }]}>
+            <Text style={[tema.font.legenda, { color: c.textoSuave, marginBottom: 10 }]}>Modo de tema</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {OPCOES_TEMA.map(({ id, rotulo }) => {
+                const on = temaEscolhido === id;
+                return (
+                  <Pressable key={id} onPress={() => escolherTema(id)} style={[s.gradeItem, on && { borderColor: primario }]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                    <MiniaturaPhone escuro={id === "escuro"} misto={id === "sistema"} />
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 }}>
+                      {on && <View style={[s.checkDot, { backgroundColor: primario }]} />}
+                      <Text style={{ color: on ? primario : c.textoSuave, fontSize: 11, fontWeight: on ? "700" : "500" }}>{rotulo}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
-          <Text style={[tema.font.legenda, { color: statusIA === "erro" ? c.erro : c.textoSuave, marginTop: 2 }]}>
-            {labelStatus[statusIA]}
-          </Text>
-          {statusIA === "baixando" && (
-            <View style={[s.barraFundo, { backgroundColor: c.borda, marginTop: 8 }]}>
-              <View style={[s.barraPreenchida, { backgroundColor: c.primario, width: `${progresso}%` }]} />
+
+          {/* Personalizar cores e fonte */}
+          <GrupoCard>
+            <LinhaNav
+              icone="flask"
+              titulo="Personalizar cores e fonte"
+              desc={`${corInfo?.nome ?? "Amarelo Solis"} • Texto padrão`}
+              onPress={() => nav.navigate("AparenciaConfig")}
+            />
+          </GrupoCard>
+        </Secao>
+
+        {/* ── Seção 2: IA & APIs ─────────────────────── */}
+        <Secao titulo="INTELIGÊNCIA ARTIFICIAL & APIS">
+          {/* Card Solis AI avançada */}
+          <View style={[gc.card, { backgroundColor: c.superficie, borderColor: c.borda, padding: 14, gap: 10 }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View style={[ln.iconeBox, { backgroundColor: primario + "20" }]}>
+                <Icone nome="sparkles" tamanho={16} cor={primario} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[tema.font.corpo, { color: c.texto, fontWeight: "700" }]}>Solis AI avançada</Text>
+                <Text style={[tema.font.legenda, { color: statusIA === "erro" ? c.erro : c.textoSuave }]}>
+                  {labelStatus[statusIA]}
+                </Text>
+              </View>
+              {(statusIA === "inativo" || statusIA === "erro") && (
+                <Pressable style={[s.botaoIA, { backgroundColor: primario }]} onPress={ativarIA} accessibilityRole="button" accessibilityLabel="Ativar IA avançada">
+                  <Text style={{ color: sobrePrimario, fontWeight: "700", fontSize: 13 }}>Ativar</Text>
+                </Pressable>
+              )}
+              {statusIA === "ativo" && (
+                <Pressable ref={(r) => { alvoIA.current = r as Parameters<typeof medir>[0] | null; }} style={[s.botaoIA, { backgroundColor: c.erro }]} onPress={desativarIA} accessibilityRole="button" accessibilityLabel="Remover Solis AI avançada">
+                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>Remover</Text>
+                </Pressable>
+              )}
             </View>
-          )}
-        </View>
-        {statusIA === "inativo" || statusIA === "erro" ? (
-          <Pressable style={[s.botaoIA, { backgroundColor: c.primario }]} onPress={ativarIA}
-            accessibilityRole="button" accessibilityLabel="Ativar IA avançada">
-            <Text style={{ color: c.sobrePrimario, fontWeight: "700", fontSize: 13 }}>Ativar</Text>
-          </Pressable>
-        ) : statusIA === "ativo" ? (
-          <Pressable style={[s.botaoIA, { backgroundColor: c.erro }]} onPress={desativarIA}
-            accessibilityRole="button" accessibilityLabel="Remover modelo da IA">
-            <Text style={{ color: c.sobrePrimario, fontWeight: "700", fontSize: 13 }}>Remover</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={[s.blocoIA, { backgroundColor: c.superficie, borderColor: c.borda, marginHorizontal: tema.spacing.lg, marginTop: 12 }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={[tema.font.corpo, { color: c.texto, fontWeight: "700" }]}>Buscar cotações online</Text>
-          <Text style={[tema.font.legenda, { color: c.textoSuave, marginTop: 2 }]}>
-            Vem ligado. Envia só os códigos dos ativos (ex.: PETR4) e o que você busca para a brapi.dev. Nenhum outro dado sai do aparelho.
-          </Text>
-        </View>
-        <Switch value={cotacoesOnline} onValueChange={alternarCotacoes}
-          accessibilityLabel="Buscar cotações online" />
-      </View>
-
-      <View style={[s.blocoIA, { backgroundColor: c.superficie, borderColor: c.borda, marginHorizontal: tema.spacing.lg, marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
-        <Text style={[tema.font.corpo, { color: c.texto, fontWeight: "700" }]}>Chave da brapi (opcional)</Text>
-        <Text style={[tema.font.legenda, { color: c.textoSuave, marginTop: 2 }]}>
-          {chaveSalva ? "Chave salva só neste celular. O histórico de qualquer ativo já aparece." : "Sem chave, o gráfico de histórico aparece só para PETR4, VALE3, ITUB4, MGLU3, MXRF11 e HGLG11. Crie uma chave grátis em brapi.dev e cole aqui."}
-        </Text>
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-          <TextInput value={chaveBrapi} onChangeText={setChaveBrapi} placeholder={chaveSalva ? "Nova chave (vazio remove)" : "Cole sua chave"}
-            placeholderTextColor={c.textoSuave} secureTextEntry autoCapitalize="none" autoCorrect={false}
-            style={{ flex: 1, height: 42, borderRadius: 10, borderWidth: 1, borderColor: c.borda, paddingHorizontal: 12, color: c.texto }}
-            accessibilityLabel="Chave da brapi" />
-          <Pressable onPress={guardarChaveBrapi} style={{ height: 42, paddingHorizontal: 14, borderRadius: 10, backgroundColor: c.primario, justifyContent: "center" }}
-            accessibilityRole="button" accessibilityLabel={chaveBrapi.trim() ? "Salvar chave" : "Remover chave"}>
-            <Text style={{ color: c.sobrePrimario, fontWeight: "700", fontSize: 13 }}>{chaveBrapi.trim() || !chaveSalva ? "Salvar" : "Remover"}</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      <View style={[s.blocoIA, { backgroundColor: c.superficie, borderColor: c.borda, marginHorizontal: tema.spacing.lg, marginTop: 12, flexDirection: "column", alignItems: "stretch" }]}>
-        <Text style={[tema.font.corpo, { color: c.texto, fontWeight: "700" }]}>Aparência</Text>
-        <Text style={[tema.font.legenda, { color: c.textoSuave, marginTop: 2 }]}>
-          Por padrão o Solis segue o modo claro ou escuro do seu celular.
-        </Text>
-        <View style={[s.segmento, { backgroundColor: c.fundo, borderColor: c.borda }]} accessibilityRole="radiogroup">
-          {OPCOES_TEMA.map(([v, rotulo]) => {
-            const on = temaEscolhido === v;
-            return (
-              <Pressable key={v} onPress={() => escolherTema(v)}
-                style={[s.segItem, on && { backgroundColor: c.primario }]}
-                accessibilityRole="radio" accessibilityState={{ selected: on }}>
-                <Text style={{ color: on ? c.sobrePrimario : c.texto, fontWeight: on ? "700" : "500", fontSize: 14 }}>{rotulo}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={{ paddingHorizontal: tema.spacing.lg, gap: 2, marginTop: 16 }}>
-        {ITENS.map((item) => (
-          <Pressable
-            key={item.label}
-            onPress={item.acao}
-            style={[s.linha, { backgroundColor: c.superficie, borderBottomColor: c.borda }]}
-            accessibilityRole="button"
-            accessibilityLabel={item.label}
-            accessibilityHint={item.desc}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={[tema.font.corpo, { color: c.texto, fontWeight: "600" }]}>
-                {item.label}
+            {statusIA === "baixando" && (
+              <View style={[s.barraFundo, { backgroundColor: c.borda }]}>
+                <View style={[s.barraPreench, { backgroundColor: primario, width: `${progresso}%` as unknown as number }]} />
+              </View>
+            )}
+            {statusIA === "inativo" && (
+              <Text style={[tema.font.legenda, { color: c.textoSuave }]}>
+                Modelo Qwen2.5-1.5B rodando localmente. Seus dados nunca saem do aparelho.
               </Text>
-              <Text style={[tema.font.legenda, { color: c.textoSuave, marginTop: 2 }]}>
-                {item.desc}
-              </Text>
-            </View>
-            <Text style={{ color: c.textoSuave, fontSize: 18 }}>›</Text>
-          </Pressable>
-        ))}
-      </View>
+            )}
+          </View>
+
+          <GrupoCard>
+            <LinhaNav icone="key" titulo="APIs e Integrações" desc="Pluggy, brapi.dev e conexões externas" onPress={() => nav.navigate("ApisVinculadas")} />
+          </GrupoCard>
+        </Secao>
+
+        {/* ── Seção 3: Preferências ─────────────────── */}
+        <Secao titulo="PREFERÊNCIAS">
+          <GrupoCard>
+            <LinhaNav icone="book" titulo="Idioma" desc="Português (Brasil)" onPress={() => nav.navigate("IdiomaConfig")} />
+            <LinhaNav icone="triangle-warning" titulo="Notificações" desc="Lembretes de vencimentos e resumo semanal" onPress={() => Alert.alert("Em breve", "As notificações locais chegam na próxima versão.")} />
+          </GrupoCard>
+        </Secao>
+
+        {/* ── Seção 4: Dados e Segurança ────────────── */}
+        <Secao titulo="DADOS E SEGURANÇA">
+          <GrupoCard>
+            <LinhaNav icone="arrow-down-left" titulo="Importar extrato" desc="Arquivo OFX ou CSV do seu banco" onPress={() => nav.navigate("Importacao")} />
+            <LinhaNav icone="arrow-up-right" titulo="Exportar backup cifrado" desc="Arquivo .solis protegido pela sua senha" onPress={() => nav.navigate("ExportarBackup")} />
+            <LinhaNav icone="lock" titulo="Segurança do cofre" desc="Alterar senha mestra e biometria" onPress={() => nav.navigate("SegurancaCofre")} />
+          </GrupoCard>
+          <GrupoCard>
+            <View ref={(r) => { alvoApagar.current = r as Parameters<typeof medir>[0] | null; }} collapsable={false}><LinhaNav icone="cross-small" titulo="Apagar todos os dados" cor={c.erro} onPress={abrirApagar} /></View>
+          </GrupoCard>
+        </Secao>
+
+        {/* ── Seção 5: Legal e Sobre ────────────────── */}
+        <Secao titulo="LEGAL E SOBRE">
+          <GrupoCard>
+            <LinhaNav icone="shield-check" titulo="Privacidade e termos" desc="LGPD, política e termos de uso" onPress={() => Alert.alert("Privacidade & Termos", "Os textos completos estão em PRIVACY.md e TERMS.md no código-fonte do Solis (Apache-2.0).\n\nClassificação: 13+. Dados ficam no aparelho. Sem anúncios, sem rastreadores.", [{ text: "Fechar" }])} />
+            <LinhaNav
+              icone="interrogation"
+              titulo="Sobre o Solis"
+              desc="v0.9.3 • Offline-first • Apache-2.0"
+              onPress={() =>
+                Alert.alert(
+                  "Sobre o Solis",
+                  "Solis — organização financeira para todos.\n\nVersão 0.9.3 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
+                  [{ text: "Fechar" }, { text: "Ver código", onPress: () => Linking.openURL("https://github.com/phs-analytics/Solis_Ai") }]
+                )
+              }
+            />
+          </GrupoCard>
+        </Secao>
       </ScrollView>
+      <CertezaPopOut aberto={apagarAberto} origem={origemApagar} aoFechar={() => setApagarAberto(false)} aoApagar={apagarTudoAgora}
+        titulo="Apagar todos os dados" pergunta="Tem certeza?" aviso="Isso não tem volta. Nada fica guardado em outro lugar." botao="Apagar tudo agora"
+        itens={["Contas, lançamentos, cartões, metas, orçamento e dívidas", "Seu perfil, a foto e o histórico do chat com a Solis AI", "Senha, biometria e chaves (Meu Pluggy e brapi)", "Preferências, backups temporários e o modelo da Solis AI baixado"]}
+        notaFinal="Depois você volta para a tela de cadastro, como no primeiro uso."
+        atalho={{ texto: "Quer guardar uma cópia? Exporte um backup antes", aoTocar: () => setTimeout(() => nav.navigate("ExportarBackup"), 300) }} />
+      <CertezaPopOut aberto={removerIAAberto} origem={origemIA} aoFechar={() => setRemoverIAAberto(false)} aoApagar={removerSolisAIAgora}
+        aoConcluir={() => { setRemoverIAAberto(false); Alert.alert("Solis AI avançada removida", "O modelo, o histórico do chat e a memória foram apagados deste celular. A Solis AI básica continua funcionando."); }}
+        titulo="Remover Solis AI avançada" pergunta="Remover do celular?" aviso="Para usar de novo, é preciso baixar o modelo outra vez (~1,1 GB)." botao="Remover tudo da Solis AI"
+        itens={["O modelo de IA baixado (~1,1 GB)", "O histórico das suas conversas com a Solis AI", "A análise da semana e a memória da Solis AI", "Juros e notícias de dívidas guardados para ela"]}
+        notaFinal="Seus lançamentos, contas, perfil e dívidas ficam como estão. A Solis AI básica, sem o modelo, continua respondendo sobre os seus dados." />
     </SafeScreen>
   );
 }
 
+function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  const c = useTema().cores;
+  return (
+    <View style={{ paddingHorizontal: 20, marginBottom: 24 }}>
+      <Text style={{ color: c.textoSuave, fontSize: 11, fontWeight: "700", letterSpacing: 0.8, marginBottom: 10 }}>{titulo}</Text>
+      <View style={{ gap: 10 }}>{children}</View>
+    </View>
+  );
+}
+
+// estilos compartilhados
+const gc = StyleSheet.create({
+  card: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  div: { height: StyleSheet.hairlineWidth, marginLeft: 50 },
+});
+
+const ln = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  iconeBox: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+});
+
+const mp = StyleSheet.create({
+  phone: { width: 56, height: 80, borderRadius: 10, borderWidth: 1, borderColor: "rgba(128,128,128,0.25)" },
+  notch: { height: 9, alignItems: "center", justifyContent: "center" },
+  pil: { width: 14, height: 3, borderRadius: 2, backgroundColor: "rgba(128,128,128,0.4)" },
+  b: { height: 4, borderRadius: 2 },
+});
+
 const s = StyleSheet.create({
-  cabecalho: { paddingTop: 16, paddingBottom: 12 },
-  blocoIA: {
-    flexDirection: "row", alignItems: "center", gap: 12,
-    padding: 16, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, marginBottom: 4,
-  },
-  botaoIA: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 },
-  segmento: { flexDirection: "row", borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 3, marginTop: 12 },
-  segItem: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  gradeItem: { flex: 1, borderRadius: 12, borderWidth: 1.5, borderColor: "transparent", alignItems: "center", paddingVertical: 8 },
+  checkDot: { width: 8, height: 8, borderRadius: 4 },
+  botaoIA: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
   barraFundo: { height: 4, borderRadius: 2, overflow: "hidden" },
-  barraPreenchida: { height: 4, borderRadius: 2 },
-  linha: {
-    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    padding: 16, borderBottomWidth: StyleSheet.hairlineWidth,
-  },
+  barraPreench: { height: 4, borderRadius: 2 },
 });

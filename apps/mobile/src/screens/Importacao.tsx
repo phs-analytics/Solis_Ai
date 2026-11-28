@@ -1,16 +1,18 @@
 import React, { useState } from "react";
-import { StyleSheet, View, Pressable, ScrollView, Alert } from "react-native";
-import { Texto as Text } from "../components/Texto";
+import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as DocumentPicker from "expo-document-picker";
+import { Texto as Text } from "../components/Texto";
 import { SafeScreen } from "../components/SafeScreen";
 import { Icone } from "../components/Icone";
-import { useTema } from "../theme";
+import { Tocavel } from "../components/Tocavel";
+import { tipo, useTema } from "../theme";
 import { useBanco } from "../contexto/BancoContext";
 import { parseOFX, parseCSV, hashLancamento, filtrarDuplicatas } from "@solis/core";
 import { listarContas, criarLancamento, listarLancamentos } from "@solis/dados";
 import type { Conta } from "@solis/dados";
 import { formatarDinheiro } from "../utils/dinheiro";
+import { Aviso, BotaoPrincipal, Cabecalho, Cartao, Linha, SecaoTitulo } from "./config/kit";
 
 type Etapa = "selecionar" | "preview" | "concluido";
 
@@ -22,9 +24,10 @@ type LancamentoPreview = {
   duplicado: boolean;
 };
 
+const dataBR = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso);
+
 export function Importacao() {
-  const tema = useTema();
-  const c = tema.cores;
+  const c = useTema().cores;
   const banco = useBanco();
 
   const [etapa, setEtapa] = useState<Etapa>("selecionar");
@@ -33,6 +36,7 @@ export function Importacao() {
   const [preview, setPreview] = useState<LancamentoPreview[]>([]);
   const [avisos, setAvisos] = useState<string[]>([]);
   const [importados, setImportados] = useState(0);
+  const [importando, setImportando] = useState(false);
 
   async function carregarContas() {
     const cs = await listarContas(banco);
@@ -40,16 +44,16 @@ export function Importacao() {
     if (cs.length > 0 && !contaId) setContaId(cs[0]!.id);
   }
 
-  async function selecionarArquivo(tipo: "ofx" | "csv") {
+  async function selecionarArquivo(tipoArquivo: "ofx" | "csv") {
     const escolha = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
     if (escolha.canceled || !escolha.assets[0]) return;
     const uri = escolha.assets[0].uri;
     try {
       // shortcut: lê como UTF-8; extratos em Latin-1 podem trocar acentos — tratar se aparecer em aparelho real
       const texto = await FileSystem.readAsStringAsync(uri);
-      await processar(texto, tipo);
+      await processar(texto, tipoArquivo);
     } catch {
-      Alert.alert("Não deu para ler o arquivo", `Confira se é um arquivo ${tipo.toUpperCase()} do seu banco.`);
+      Alert.alert("Não deu para ler o arquivo", `Confira se é um arquivo ${tipoArquivo.toUpperCase()} do seu banco.`);
     } finally {
       await FileSystem.deleteAsync(uri, { idempotent: true });
     }
@@ -59,9 +63,9 @@ export function Importacao() {
     await processar(`Data;Histórico;Valor\n15/11/2026;Mercado;-120,00\n15/11/2026;Salário;3000,00`, "csv");
   }
 
-  async function processar(texto: string, tipo: "ofx" | "csv") {
+  async function processar(texto: string, tipoArquivo: "ofx" | "csv") {
     await carregarContas();
-    const resultado = tipo === "ofx" ? { ...parseOFX(texto), avisos: [] as string[] } : parseCSV(texto);
+    const resultado = tipoArquivo === "ofx" ? { ...parseOFX(texto), avisos: [] as string[] } : parseCSV(texto);
     if (resultado.lancamentos.length === 0) resultado.avisos.push("Nenhum lançamento encontrado no arquivo.");
     setAvisos(resultado.avisos);
 
@@ -76,39 +80,47 @@ export function Importacao() {
       valorCentavos: l.valorCentavos,
       descricao: l.descricao,
     }));
-    const { novos, duplicados } = filtrarDuplicatas(candidatos, hashesExistentes);
+    const { duplicados } = filtrarDuplicatas(candidatos, hashesExistentes);
     const dupHashes = new Set(duplicados.map((d) => d.hash));
-    setPreview(candidatos.map((c) => ({ ...c, duplicado: dupHashes.has(c.hash) })));
+    setPreview(candidatos.map((x) => ({ ...x, duplicado: dupHashes.has(x.hash) })));
     setEtapa("preview");
   }
 
   async function confirmarImportacao() {
-    if (!contaId) { Alert.alert("Selecione uma conta"); return; }
-    const novos = preview.filter((l) => !l.duplicado);
-    for (const l of novos) {
-      await criarLancamento(banco, {
-        contaId, valorCentavos: l.valorCentavos, descricao: l.descricao,
-        categoriaId: null, data: l.data,
-        tipo: l.valorCentavos >= 0 ? "receita" : "despesa", recorrente: false,
-      });
+    if (!contaId) { Alert.alert("Escolha uma conta"); return; }
+    setImportando(true);
+    try {
+      const novos = preview.filter((l) => !l.duplicado);
+      for (const l of novos) {
+        await criarLancamento(banco, {
+          contaId, valorCentavos: l.valorCentavos, descricao: l.descricao,
+          categoriaId: null, data: l.data,
+          tipo: l.valorCentavos >= 0 ? "receita" : "despesa", recorrente: false,
+        });
+      }
+      setImportados(novos.length);
+      setEtapa("concluido");
+    } catch {
+      Alert.alert("Não deu para importar", "Tente de novo. O que já foi gravado não será repetido.");
+    } finally {
+      setImportando(false);
     }
-    setImportados(novos.length);
-    setEtapa("concluido");
   }
+
+  const recomecar = () => { setEtapa("selecionar"); setPreview([]); setAvisos([]); };
 
   if (etapa === "concluido") {
     return (
       <SafeScreen>
         <View style={s.centro}>
-          <Icone nome="check-circle" tamanho={48} cor={c.sucesso} />
-          <Text style={[tema.font.titulo, { color: c.texto, marginTop: 16 }]}>
+          <View style={[s.selo, { backgroundColor: `${c.sucesso}22` }]}><Icone nome="check-circle" tamanho={40} cor={c.sucesso} /></View>
+          <Text style={{ ...tipo.display(22), color: c.texto, marginTop: 18, textAlign: "center" }} accessibilityLiveRegion="polite">
             {importados} lançamento{importados !== 1 ? "s" : ""} importado{importados !== 1 ? "s" : ""}
           </Text>
-          <Pressable style={[s.botao, { backgroundColor: c.primario, marginTop: 24 }]}
-            onPress={() => { setEtapa("selecionar"); setPreview([]); }}
-            accessibilityRole="button" accessibilityLabel="Importar outro arquivo">
-            <Text style={{ color: c.sobrePrimario, fontWeight: "700" }}>Importar outro</Text>
-          </Pressable>
+          <Text style={{ fontSize: 13, lineHeight: 19, color: c.textoSuave, marginTop: 6, textAlign: "center" }}>Eles já aparecem na sua Início e em Lançamentos.</Text>
+          <View style={{ alignSelf: "stretch", marginTop: 28 }}>
+            <BotaoPrincipal texto="Importar outro arquivo" aoTocar={recomecar} />
+          </View>
         </View>
       </SafeScreen>
     );
@@ -119,53 +131,54 @@ export function Importacao() {
     const dups = preview.filter((l) => l.duplicado);
     return (
       <SafeScreen>
-        <ScrollView contentContainerStyle={[s.scroll, { paddingHorizontal: tema.spacing.lg }]}>
-          <Text style={[tema.font.titulo, { color: c.texto, marginBottom: 4 }]}>Prévia da importação</Text>
-          <Text style={[tema.font.legenda, { color: c.textoSuave, marginBottom: 16 }]}>
-            {novos.length} novo{novos.length !== 1 ? "s" : ""} · {dups.length} duplicado{dups.length !== 1 ? "s" : ""} (serão ignorados)
-          </Text>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+          <Cabecalho titulo="Prévia da importação"
+            sub={`${novos.length} novo${novos.length !== 1 ? "s" : ""} · ${dups.length} duplicado${dups.length !== 1 ? "s" : ""} (serão ignorados)`} />
 
-          {avisos.map((a, i) => (
-            <View key={i} style={[s.aviso, { backgroundColor: c.primarioSuave }]}>
-              <Text style={[tema.font.legenda, { color: c.aviso }]}>{a}</Text>
-            </View>
-          ))}
+          {avisos.map((a, i) => <Aviso key={i} texto={a} />)}
 
-          {/* Conta de destino */}
-          <Text style={[s.rotulo, { color: c.textoSuave }]}>Conta de destino</Text>
-          <View style={s.row}>
-            {contas.map((ct) => (
-              <Pressable key={ct.id}
-                style={[s.chip, { borderColor: c.borda, backgroundColor: contaId === ct.id ? c.primario : c.superficie }]}
-                onPress={() => setContaId(ct.id)}
-                accessibilityRole="radio" accessibilityState={{ checked: contaId === ct.id }}>
-                <Text style={{ color: contaId === ct.id ? c.sobrePrimario : c.textoSuave, fontWeight: "600", fontSize: 13 }}>{ct.nome}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          {preview.map((l, i) => (
-            <View key={i} style={[s.linha, { borderBottomColor: c.borda, opacity: l.duplicado ? 0.4 : 1 }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={[tema.font.corpo, { color: c.texto }]} numberOfLines={1}>{l.descricao}</Text>
-                <Text style={[tema.font.legenda, { color: c.textoSuave }]}>
-                  {l.data}{l.duplicado ? " · duplicado" : ""}
-                </Text>
+          <SecaoTitulo titulo="CONTA DE DESTINO" />
+          {contas.length === 0
+            ? <Aviso texto="Você ainda não tem conta. Crie uma conta em Início antes de importar." />
+            : (
+              <View style={s.chips} accessibilityRole="radiogroup">
+                {contas.map((ct) => {
+                  const on = contaId === ct.id;
+                  return (
+                    <Tocavel key={ct.id} onPress={() => setContaId(ct.id)} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={ct.nome}
+                      style={[s.chip, { borderColor: on ? c.primario : c.borda, backgroundColor: on ? c.primario : c.superficie }]}>
+                      <Text style={{ color: on ? c.sobrePrimario : c.texto, fontWeight: "600", fontSize: 14 }}>{ct.nome}</Text>
+                    </Tocavel>
+                  );
+                })}
               </View>
-              <Text style={[tema.font.corpo, { color: l.valorCentavos >= 0 ? c.sucesso : c.erro, fontWeight: "700" }]}>
-                {l.valorCentavos >= 0 ? "+" : ""}{formatarDinheiro(l.valorCentavos)}
-              </Text>
-            </View>
-          ))}
+            )}
 
-          <Pressable style={[s.botao, { backgroundColor: c.primario, marginTop: 24 }]}
-            onPress={confirmarImportacao} accessibilityRole="button" accessibilityLabel="Confirmar importação">
-            <Text style={{ color: c.sobrePrimario, fontWeight: "700", fontSize: 16 }}>Importar {novos.length} lançamento{novos.length !== 1 ? "s" : ""}</Text>
-          </Pressable>
-          <Pressable style={[s.botao, { backgroundColor: c.superficie, marginTop: 10 }]}
-            onPress={() => setEtapa("selecionar")} accessibilityRole="button" accessibilityLabel="Cancelar">
-            <Text style={{ color: c.textoSuave, fontWeight: "600" }}>Cancelar</Text>
-          </Pressable>
+          {preview.length > 0 && (
+            <>
+              <SecaoTitulo titulo="LANÇAMENTOS DO ARQUIVO" />
+              <Cartao semRecuo>
+                {preview.map((l, i) => (
+                  <View key={`${l.hash}-${i}`} style={[s.linha, { opacity: l.duplicado ? 0.45 : 1 }]} accessible
+                    accessibilityLabel={`${l.descricao}, ${dataBR(l.data)}, ${formatarDinheiro(l.valorCentavos)}${l.duplicado ? ", duplicado, será ignorado" : ""}`}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ ...tipo.corpo(15, "medium"), color: c.texto }} numberOfLines={1}>{l.descricao}</Text>
+                      <Text style={{ fontSize: 12, color: l.duplicado ? c.aviso : c.textoSuave }}>{dataBR(l.data)}{l.duplicado ? " · duplicado" : ""}</Text>
+                    </View>
+                    <Text style={{ ...tipo.valor(15, false), color: l.valorCentavos >= 0 ? c.sucesso : c.texto }}>
+                      {l.valorCentavos >= 0 ? "+" : "−"}{formatarDinheiro(Math.abs(l.valorCentavos))}
+                    </Text>
+                  </View>
+                ))}
+              </Cartao>
+            </>
+          )}
+
+          <View style={{ marginTop: 24, gap: 10 }}>
+            <BotaoPrincipal texto={`Importar ${novos.length} lançamento${novos.length !== 1 ? "s" : ""}`} aoTocar={confirmarImportacao}
+              desativado={novos.length === 0 || !contaId} carregando={importando} />
+            <BotaoPrincipal texto="Voltar" aoTocar={recomecar} secundario desativado={importando} />
+          </View>
         </ScrollView>
       </SafeScreen>
     );
@@ -173,52 +186,30 @@ export function Importacao() {
 
   return (
     <SafeScreen>
-      <View style={[s.scroll, { paddingHorizontal: tema.spacing.lg }]}>
-        <Text style={[tema.font.titulo, { color: c.texto, marginBottom: 8 }]}>Importar extrato</Text>
-        <Text style={[tema.font.corpo, { color: c.textoSuave, marginBottom: 32 }]}>
-          Suporta arquivos OFX (extrato do banco) e CSV (planilha).
-        </Text>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+        <Cabecalho titulo="Importar extrato" sub="Traga o extrato do seu banco. Tudo é lido aqui no celular, nada é enviado." />
 
-        <Pressable style={[s.opcao, { backgroundColor: c.superficie, borderColor: c.borda }]}
-          onPress={() => selecionarArquivo("ofx")} accessibilityRole="button" accessibilityLabel="Importar OFX">
-          <View style={[s.selo, { backgroundColor: c.primarioSuave }]}><Icone nome="bank" cor={c.primario} /></View>
-          <View style={{ marginLeft: 16 }}>
-            <Text style={[tema.font.corpo, { color: c.texto, fontWeight: "700" }]}>Arquivo OFX / QFX</Text>
-            <Text style={[tema.font.legenda, { color: c.textoSuave }]}>Formato padrão dos bancos brasileiros</Text>
-          </View>
-        </Pressable>
+        <SecaoTitulo titulo="ESCOLHA O ARQUIVO" />
+        <Cartao>
+          <Linha icone="bank" titulo="Arquivo OFX / QFX" desc="Formato padrão dos bancos brasileiros" aoTocar={() => selecionarArquivo("ofx")} rotulo="Importar arquivo OFX" />
+          <Linha icone="file-invoice" titulo="Planilha CSV" desc="Exportada do Excel, Google Sheets…" aoTocar={() => selecionarArquivo("csv")} rotulo="Importar planilha CSV" />
+        </Cartao>
 
-        <Pressable style={[s.opcao, { backgroundColor: c.superficie, borderColor: c.borda }]}
-          onPress={() => selecionarArquivo("csv")} accessibilityRole="button" accessibilityLabel="Importar CSV">
-          <View style={[s.selo, { backgroundColor: c.primarioSuave }]}><Icone nome="file-invoice" cor={c.primario} /></View>
-          <View style={{ marginLeft: 16 }}>
-            <Text style={[tema.font.corpo, { color: c.texto, fontWeight: "700" }]}>Planilha CSV</Text>
-            <Text style={[tema.font.legenda, { color: c.textoSuave }]}>Exportado do Excel, Google Sheets…</Text>
-          </View>
-        </Pressable>
+        <SecaoTitulo titulo="SÓ PARA CONHECER" />
+        <Cartao realce>
+          <Linha icone="flask" titulo="Testar com exemplo" desc="Importa 2 lançamentos de exemplo" aoTocar={usarExemplo} rotulo="Testar com exemplo" />
+        </Cartao>
 
-        <Pressable style={[s.opcao, { backgroundColor: c.primarioSuave, borderColor: c.primario }]}
-          onPress={usarExemplo} accessibilityRole="button" accessibilityLabel="Testar com exemplo">
-          <View style={[s.selo, { backgroundColor: c.superficie }]}><Icone nome="flask" cor={c.primario} /></View>
-          <View style={{ marginLeft: 16 }}>
-            <Text style={[tema.font.corpo, { color: c.primario, fontWeight: "700" }]}>Testar com exemplo</Text>
-            <Text style={[tema.font.legenda, { color: c.textoSuave }]}>Importa 2 lançamentos de exemplo</Text>
-          </View>
-        </Pressable>
-      </View>
+        <Aviso tom="info" texto="Lançamentos que já existem (mesma data, valor e descrição) são reconhecidos e ignorados, então dá para importar o mesmo período duas vezes sem repetir." />
+      </ScrollView>
     </SafeScreen>
   );
 }
 
 const s = StyleSheet.create({
-  selo: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  scroll: { paddingTop: 16, paddingBottom: 48 },
-  centro: { flex: 1, justifyContent: "center", alignItems: "center", padding: 32 },
-  opcao: { flexDirection: "row", alignItems: "center", borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1 },
-  botao: { borderRadius: 50, paddingVertical: 16, alignItems: "center" },
-  linha: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  aviso: { borderRadius: 8, padding: 10, marginBottom: 8 },
-  rotulo: { fontSize: 12, fontWeight: "600", marginBottom: 8, marginTop: 16 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 50, borderWidth: 1 },
+  centro: { flex: 1, justifyContent: "center", alignItems: "center", padding: 28 },
+  selo: { width: 84, height: 84, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { minHeight: 44, paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  linha: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 56 },
 });
