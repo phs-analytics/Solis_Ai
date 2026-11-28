@@ -9,7 +9,9 @@ import { temaEscuro } from "../theme";
 import { formatarDinheiro } from "../utils/dinheiro";
 
 export const MOLA = { stiffness: 280, damping: 26 };
-export const c = temaEscuro.cores;
+// mutável: o Onboarding copia aqui a cor de destaque escolhida (o fluxo é sempre escuro)
+export const c = { ...temaEscuro.cores };
+export const seguirDestaque = (primario: string, sobre: string) => Object.assign(c, { primario, sobrePrimario: sobre, tabAtiva: primario });
 export const BORDA_FINA = "rgba(255,255,255,0.08)";
 export const NUM: TextStyle = { fontVariant: ["tabular-nums"] };
 
@@ -28,7 +30,7 @@ function PilulaProgresso({ ativa, feita }: { ativa: boolean; feita: boolean }) {
   useEffect(() => { p.value = withSpring(ativa ? 1 : 0, MOLA); }, [ativa]);
   const estilo = useAnimatedStyle(() => ({
     width: 6 + p.value * 18,
-    backgroundColor: interpolateColor(p.value, [0, 1], [feita ? "rgba(255,177,98,0.45)" : "rgba(255,255,255,0.2)", c.primario]),
+    backgroundColor: interpolateColor(p.value, [0, 1], [feita ? `${c.primario}73` : "rgba(255,255,255,0.2)", c.primario]),
   }));
   return <Animated.View style={[s.pilula, estilo]} />;
 }
@@ -58,14 +60,14 @@ export function AnimatedNumber({ centavos, style, negativo, duracao = 700, inici
   return <Text style={[NUM, style]} accessibilityLabel={formatarDinheiro(negativo ? -centavos : centavos)}>{negativo ? "−" : ""}{formatarDinheiro(mostrado)}</Text>;
 }
 
-const COR_PILULA = {
-  sobe: { fundo: "rgba(255,177,98,0.16)", texto: c.primario },
+const corPilula = () => ({
+  sobe: { fundo: `${c.primario}29`, texto: c.primario },
   desce: { fundo: "rgba(245,149,128,0.16)", texto: c.erro },
   neutro: { fundo: "rgba(255,255,255,0.08)", texto: c.textoSuave },
-};
+});
 
 export function Pilula({ texto, tipo }: { texto: string; tipo: "sobe" | "desce" | "neutro" }) {
-  const cor = COR_PILULA[tipo];
+  const cor = corPilula()[tipo];
   return (
     <Animated.View entering={ZoomIn.springify().stiffness(MOLA.stiffness).damping(MOLA.damping)} style={[s.tag, { backgroundColor: cor.fundo }]}>
       <Text style={[NUM, { color: cor.texto, fontSize: 12, fontWeight: "700" }]}>{texto}</Text>
@@ -152,7 +154,7 @@ export function BrilhoAmbiente() {
       {[340, 260, 190, 130].map((d, i) => (
         <View key={d} style={{
           position: "absolute", width: d, height: d, borderRadius: d / 2, top: 150 - d / 2, alignSelf: "center",
-          backgroundColor: i % 2 ? "rgba(163,81,57,0.07)" : "rgba(255,177,98,0.05)",
+          backgroundColor: i % 2 ? `${c.primario}12` : `${c.primario}0D`,
         }} />
       ))}
     </View>

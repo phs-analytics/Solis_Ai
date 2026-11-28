@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { auxiliares, tipo, useTema } from "../theme";
@@ -22,7 +22,7 @@ type Props = {
   origem: Origem | null;
   aoFechar: () => void;
   titulo: string;
-  rodape?: { texto: string; acao: () => void; desativado?: boolean };
+  rodape?: { texto: string; acao: () => void; desativado?: boolean; perigo?: boolean };
   /** Sem rolagem própria: o conteúdo (ex.: o recibo) cuida do espaço. */
   semRolagem?: boolean;
   children: React.ReactNode;
@@ -32,6 +32,14 @@ type Props = {
 export function PopOut({ aberto, origem, aoFechar, titulo, rodape, semRolagem, children }: Props) {
   const c = useTema().cores;
   const ins = useSafeAreaInsets();
+  const { height: alturaTela } = useWindowDimensions();
+  // Com o teclado aberto o pop-out sobe junto: sem isso, o campo que a pessoa digita fica escondido.
+  const [teclado, setTeclado] = useState(0);
+  useEffect(() => {
+    const a = Keyboard.addListener("keyboardDidShow", (e) => setTeclado(e.endCoordinates.height));
+    const b = Keyboard.addListener("keyboardDidHide", () => setTeclado(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
   const [montado, setMontado] = useState(aberto);
   const p = useSharedValue(0);
   const caixa = useSharedValue({ x: 0, y: 0, w: 1, h: 1 });
@@ -66,7 +74,7 @@ export function PopOut({ aberto, origem, aoFechar, titulo, rodape, semRolagem, c
       <Animated.View
         accessibilityViewIsModal
         onLayout={(e) => { const { x, y, width, height } = e.nativeEvent.layout; caixa.value = { x, y, w: width, h: height }; }}
-        style={[s.folha, { bottom: ins.bottom + 86, maxHeight: "74%", backgroundColor: c.superficie, borderColor: c.borda, shadowColor: auxiliares.preto }, folha]}
+        style={[s.folha, { bottom: teclado ? teclado + 8 : ins.bottom + 86, maxHeight: teclado ? alturaTela - teclado - ins.top - 24 : alturaTela * 0.74, backgroundColor: c.superficie, borderColor: c.borda, shadowColor: auxiliares.preto }, folha]}
       >
         <View style={s.cab}>
           <Text style={{ ...tipo.corpo(12, "semibold"), color: c.textoSuave, letterSpacing: 0.6, flex: 1 }} accessibilityRole="header">{titulo.toUpperCase()}</Text>
@@ -74,14 +82,14 @@ export function PopOut({ aberto, origem, aoFechar, titulo, rodape, semRolagem, c
             <Icone nome="cross-small" tamanho={18} cor={c.texto} />
           </Pressable>
         </View>
-        <Corpo style={semRolagem ? { flexShrink: 1 } : undefined} contentContainerStyle={semRolagem ? undefined : s.corpo}>
+        <Corpo style={semRolagem ? { flexShrink: 1 } : undefined} contentContainerStyle={semRolagem ? undefined : s.corpo} {...(semRolagem ? {} : { keyboardShouldPersistTaps: "handled" as const })}>
           {semRolagem ? <View style={s.corpo}>{children}</View> : children}
         </Corpo>
         {rodape && (
           <View style={s.pe}>
             <Pressable onPress={rodape.acao} disabled={rodape.desativado} accessibilityRole="button"
-              style={({ pressed }) => [s.botao, { backgroundColor: c.primario, opacity: rodape.desativado ? 0.5 : pressed ? 0.85 : 1 }]}>
-              <Text style={{ ...tipo.botao(15), color: c.sobrePrimario }}>{rodape.texto}</Text>
+              style={({ pressed }) => [s.botao, { backgroundColor: rodape.perigo ? c.erro : c.primario, opacity: rodape.desativado ? 0.5 : pressed ? 0.85 : 1 }]}>
+              <Text style={{ ...tipo.botao(15), color: rodape.perigo ? auxiliares.branco : c.sobrePrimario }}>{rodape.texto}</Text>
             </Pressable>
           </View>
         )}

@@ -6,7 +6,7 @@ const GLIFOS = {
   home: 63424, exchange: 62957, bullseye: 62217, sparkles: 64647, "chart-line-up": 62374,
   "menu-burger": 63787, check: 62409, "check-circle": 62405, "circle-small": 62495, bank: 61962,
   "piggy-bank": 64132, "money-bill-wave": 63847, list: 63692, "file-invoice": 63084, flask: 63137,
-  "chart-pie": 62382, "triangle-warning": 65077, "party-horn": 64007,
+  "chart-pie": 62382, "triangle-warning": 65077, "party-horn": 64007, bell: 62009,
   "angle-small-left": 61780, "angle-small-right": 61781,
   "cross-small": 62713, "credit-card": 62705, "shopping-cart": 64513, "arrow-small-up": 61855,
   "arrow-small-down": 61852, equals: 62948, coins: 62614, wallet: 65243, "plane-alt": 64143,

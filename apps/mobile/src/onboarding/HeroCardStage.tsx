@@ -84,9 +84,9 @@ function PoteMeta({ pct, passo, W, H }: { pct: number; passo: number; W: number;
   const agua = useAnimatedStyle(() => ({ height: `${8 + nivel.value * 1.2}%` }));
   const w = W * 0.28, h = w * 1.25;
   return (
-    <Animated.View style={[st.pote, { width: w, height: h, left: (W - w) / 2, top: (H - h) / 2 }, estilo]}>
-      <View style={st.tampa} />
-      <Animated.View style={[st.agua, agua]} />
+    <Animated.View style={[st.pote, { borderColor: `${c.primario}8C`, backgroundColor: `${c.primario}14`, width: w, height: h, left: (W - w) / 2, top: (H - h) / 2 }, estilo]}>
+      <View style={[st.tampa, { backgroundColor: `${c.primario}8C` }]} />
+      <Animated.View style={[st.agua, { backgroundColor: `${c.primario}73` }, agua]} />
       <View style={st.etiqueta}>
         <Icone nome={CARDS.meta.icone} tamanho={11} cor={c.sobrePrimario} />
         <Text style={{ color: c.sobrePrimario, fontSize: 10, fontWeight: "700" }}>{CARDS.meta.nome}</Text>

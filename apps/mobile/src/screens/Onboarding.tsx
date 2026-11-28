@@ -2,27 +2,30 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Pressable, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, Alert } from "react-native";
 import { Texto as Text, Entrada as TextInput } from "../components/Texto";
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import { OCUPACOES, PERFIL_VAZIO, calcularIdade, classificarInvestidor, flexaoDe, papelInvestidor } from "@solis/core";
-import type { Flexao } from "@solis/core";
+import {
+  OCUPACOES, OPCAO_EXCLUSIVA, PERFIL_VAZIO, TAXAS_JUROS_RETRATO, TIPOS_DIVIDA, alternarOpcao, calcularIdade, classificarInvestidor,
+  flexaoDe, papelInvestidor, taxaDaDivida, valorDividaEm,
+} from "@solis/core";
+import type { Divida, Flexao, Negativada, TipoDivida } from "@solis/core";
 import type { Perfil, PerfilInvestidor } from "@solis/core";
-import { atualizarConta, criarConta, lerPerfil, salvarPerfil } from "@solis/dados";
+import { atualizarConta, criarConta, lerPerfil, salvarPerfil, substituirDividas } from "@solis/dados";
 import type { Banco } from "@solis/dados";
 import { SafeScreen } from "../components/SafeScreen";
 import { Icone } from "../components/Icone";
 import { ForcarTema, temaEscuro, useTema } from "../theme";
 import { ConfigurarAcesso } from "./ConfigurarAcesso";
 import { OnboardingContainer } from "../onboarding/OnboardingContainer";
-import { BotaoCTA, BotaoTopo, BrilhoAmbiente, MOLA, SegmentedProgressBar } from "../onboarding/componentes";
+import { BotaoCTA, BotaoTopo, BrilhoAmbiente, MOLA, SegmentedProgressBar, seguirDestaque } from "../onboarding/componentes";
+import { useAccent } from "../contexto/AccentContext";
 import { Cascata, ResumoCard, SetupStage } from "../onboarding/SetupStage";
 import type { WalletCardProps } from "../onboarding/WalletCard";
 import { CONTA_INICIAL, PRONTO, SETUP_ROTULOS } from "../onboarding/onboardingConfig";
 import { formatarDinheiro, parseDinheiro } from "../utils/dinheiro";
+import {
+  BANCOS_DIV, EXPERIENCIA, GENEROS, NEGATIVADA, NOVA_DIVIDA, OBJ_FIN, PRONOMES, REACAO, TIPOS_DIV, centavosDe, credorDe, dataValida,
+  dividaCompleta, iniciais, mascaraData, mascaraValor, montarDivida, op, paraISO, temBanco, type DividaForm, type Opcao,
+} from "../perfil/opcoes";
 
-type Opcao = { v: string; t: string };
-const op = (...itens: [string, string][]): Opcao[] => itens.map(([v, t]) => ({ v, t }));
-
-const PRONOMES = op(["ela", "Ela/dela"], ["ele", "Ele/dele"], ["elu", "Elu/delu"], ["outro", "Outro"], ["nao_dizer", "Prefiro não dizer"]);
-const GENEROS = op(["mulher", "Mulher"], ["homem", "Homem"], ["nao_binario", "Não binário"], ["outro", "Outro"], ["nao_dizer", "Prefiro não dizer"]);
 // As ocupações concordam com os pronomes escolhidos no primeiro passo (ver packages/core/src/pronomes.ts).
 const trabalho = (f: Flexao) => op(
   ["clt", "CLT (carteira assinada)"], ["autonomo", OCUPACOES[f].autonomo], ["mei", OCUPACOES[f].mei], ["freela", "Freelancer / bicos"],
@@ -32,10 +35,24 @@ const trabalho = (f: Flexao) => op(
 const RENDA = op(
   ["ate_1sm", "Até 1 salário mínimo"], ["1_2sm", "De 1 a 2 salários"], ["2_3sm", "De 2 a 3 salários"],
   ["3_5sm", "De 3 a 5 salários"], ["5_10sm", "De 5 a 10 salários"], ["mais_10sm", "Mais de 10 salários"],
-  ["variavel", "Varia muito todo mês"], ["nao_dizer", "Prefiro não dizer"],
+  ["nao_dizer", "Prefiro não dizer"],
 );
+const RENDA_VARIA = op(["fixa", "Quase igual todo mês"], ["pouco", "Varia um pouco"], ["muito", "Varia muito"]);
+const RECEBE = op(["inicio", "Começo do mês"], ["meio", "Meio do mês"], ["semanal", "Toda semana"], ["diario", "Todo dia"], ["irregular", "Sem data certa"]);
+const BENEFICIOS = op(
+  ["bolsa_familia", "Bolsa Família"], ["bpc", "BPC"], ["aposentadoria", "Aposentadoria ou pensão"], ["seguro_desemprego", "Seguro-desemprego"],
+  ["vale", "Vale-alimentação ou refeição"], ["nenhum", "Nenhum"],
+);
+const MORADIA = op(
+  ["aluguel", "Pago aluguel"], ["financiada", "Casa financiada"], ["propria", "Casa própria quitada"],
+  ["familia", "Moro com a família"], ["cedida", "Cedida ou emprestada"], ["outro", "Outro jeito"],
+);
+const DEPENDENTES = op(["0", "Ninguém"], ["1", "1 pessoa"], ["2", "2 pessoas"], ["3", "3 pessoas"], ["4", "4 ou mais"]);
+const FIM_MES = op(["sobra", "Sobra um pouco"], ["zera", "Fica no zero"], ["falta", "Falta dinheiro"]);
+const RESERVA = op(["nenhuma", "Não tenho"], ["menos_1", "Dá para menos de 1 mês"], ["1_3", "De 1 a 3 meses"], ["mais_3", "Mais de 3 meses"]);
+const TEM_DIVIDA = op(["sim", "Sim, tenho"], ["nao", "Não tenho"], ["nao_dizer", "Prefiro não dizer"]);
 const ATIVIDADES = op(
-  ["trabalho", "Trabalho"], ["estudos", "Estudos"], ["filhos", "Cuidar de filhos"], ["casa", "Casa"],
+  ["estudos", "Estudos"], ["filhos", "Cuidar de filhos"], ["casa", "Casa"],
   ["esporte", "Esporte"], ["academia", "Academia"], ["musica", "Música"], ["games", "Games"],
   ["leitura", "Leitura"], ["igreja", "Fé / igreja"], ["amigos", "Amigos"], ["series", "Séries"],
   ["cozinhar", "Cozinhar"], ["artes", "Artes"], ["viagens", "Passeios"], ["negocio", "Vender / renda extra"],
@@ -48,25 +65,13 @@ const OBJ_VIDA = op(
 );
 const CONTROLE = op(
   ["controlo_tudo", "Anoto e controlo tudo"], ["mais_ou_menos", "Controlo mais ou menos"],
-  ["sem_controle", "Não tenho controle"], ["gasto_mais", "Gasto mais do que ganho"], ["dividas", "Estou com dívidas"],
-);
-const OBJ_FIN = op(
-  ["sair_dividas", "Sair das dívidas"], ["reserva", "Criar uma reserva de emergência"], ["comprar_bem", "Comprar algo (casa, carro, moto)"],
-  ["longo_prazo", "Investir a longo prazo"], ["aposentadoria", "Me preparar para a aposentadoria"],
-);
-const REACAO = op(
-  ["vendo_tudo", "Tiro tudo na hora, não quero perder mais"], ["espero", "Espero com calma até melhorar"],
-  ["compro_mais", "Aproveito para colocar mais dinheiro"],
-);
-const EXPERIENCIA = op(
-  ["nenhuma", "Nunca investi"], ["poupanca", "Poupança"], ["renda_fixa", "CDB, Tesouro, LCI"],
-  ["fundos", "Fundos"], ["acoes", "Ações / FIIs"], ["cripto", "Criptomoedas"],
+  ["sem_controle", "Não tenho controle"],
 );
 const DISCIPLINA = op(["alta", "Alta: faço o que planejo"], ["media", "Média: às vezes escorrego"], ["baixa", "Baixa: começo e paro"]);
 const DIFICULDADES = op(
   ["celular", "Celular / redes sociais"], ["cansaco", "Cansaço"], ["tempo", "⏰ Falta de tempo"], ["ansiedade", "Ansiedade"],
   ["impulso", "Compras por impulso"], ["barulho", "Barulho / interrupções"], ["procrastinar", "Deixar para depois"],
-  ["dinheiro_curto", "Dinheiro curto no fim do mês"],
+  ["dinheiro_curto", "Dinheiro curto no fim do mês"], ["nada", "Nada disso"],
 );
 const HORARIOS = op(["manha", "Manhã"], ["tarde", "Tarde"], ["noite", "Noite"], ["madrugada", "Madrugada"]);
 
@@ -74,26 +79,18 @@ const HORARIOS = op(["manha", "Manhã"], ["tarde", "Tarde"], ["noite", "Noite"],
 const ETAPAS = [
   { titulo: "Vamos nos conhecer", desc: "Conta um pouco sobre você. Tudo fica guardado só neste celular, protegido." },
   { titulo: "Trabalho e renda", desc: "Assim a gente adapta as contas e dicas à sua realidade. Sem julgamento." },
-  { titulo: "Seu dia a dia", desc: "Escolha o que tem a ver com você. Pode marcar várias opções." },
+  { titulo: "Sua casa e seu dia", desc: "Assim a Solis AI entende quanto custa a sua vida. Onde der, pode marcar várias opções." },
   { titulo: "Você e o dinheiro", desc: "Não existe resposta certa. Isso ajuda a Solis AI a falar a sua língua." },
+  { titulo: "Suas dívidas", desc: "Se tiver alguma, conta pra gente. O Solis calcula quanto ela cresce e te ajuda a sair dela. Fica só no seu celular." },
   { titulo: "Seus hábitos", desc: "Último bloco de perguntas! Assim os lembretes chegam na hora certa." },
   { titulo: "Proteja seus dados", desc: "Crie uma senha forte. Ela tranca tudo o que você contou e ninguém, nem a gente, consegue ver." },
 ];
 
-/** DD/MM/AAAA digitado -> AAAA-MM-DD */
-function paraISO(br: string): string {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(br);
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : "";
-}
-
-function mascaraData(t: string): string {
-  const d = t.replace(/\D/g, "").slice(0, 8);
-  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join("/");
-}
-
 /** Fluxo inteiro, sempre no tema escuro: tour → perfil → senha → primeira conta → pronto. */
 export function Onboarding({ aoConcluir }: { aoConcluir: (banco: Banco) => void }) {
   const [tourVisto, setTourVisto] = useState(false);
+  const { corInfo } = useAccent();
+  seguirDestaque(corInfo.hex, corInfo.sobre);
   // O setup fica montado mesmo ao voltar para o tour, para não perder o que já foi preenchido.
   return (
     <ForcarTema value={temaEscuro}>
@@ -105,13 +102,8 @@ export function Onboarding({ aoConcluir }: { aoConcluir: (banco: Banco) => void 
   );
 }
 
-// Passos do setup: 0–4 perguntas do perfil, 5 senha, 6 primeira conta, 7 tudo pronto.
-const P_SENHA = 5, P_CONTA = 6, P_PRONTO = 7, TOTAL_SETUP = 8;
-
-function iniciais(nome: string): string {
-  const partes = nome.trim().split(/\s+/).filter(Boolean);
-  return ((partes[0]?.[0] ?? "") + (partes.length > 1 ? partes[partes.length - 1]![0] : "")).toUpperCase();
-}
+// Passos do setup: 0–5 perguntas do perfil (4 = dívidas), 6 senha, 7 primeira conta, 8 tudo pronto.
+const P_DIVIDAS = 4, P_SENHA = 6, P_CONTA = 7, P_PRONTO = 8, TOTAL_SETUP = 9;
 
 function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Banco) => void; aoVoltarTour: () => void }) {
   const tema = useTema();
@@ -129,6 +121,8 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
   const [contaId, setContaId] = useState<string | null>(null);
   const [salvandoConta, setSalvandoConta] = useState(false);
   const [brilhos, setBrilhos] = useState(0);
+  const [dividas, setDividas] = useState<DividaForm[]>([]);
+  const [divAberta, setDivAberta] = useState(-1);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [passo]);
@@ -137,28 +131,17 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
   useEffect(() => { if (passo === P_PRONTO) setBrilhos((n) => n + 1); }, [passo]);
 
   const set = <K extends keyof Perfil>(k: K, v: Perfil[K]) => setP((x) => ({ ...x, [k]: v }));
-  const alternar = (k: "atividades" | "objetivosVida" | "dificuldades" | "horarios" | "experiencia", v: string) =>
-    setP((x) => {
-      const atual = x[k] as string[];
-      let novo = atual.includes(v) ? atual.filter((i) => i !== v) : [...atual, v];
-      if (k === "experiencia") novo = v === "nenhuma" ? (novo.includes("nenhuma") ? ["nenhuma"] : []) : novo.filter((i) => i !== "nenhuma");
-      return { ...x, [k]: novo };
-    });
-  // "Prefiro não dizer" exclui os outros pronomes, e vice-versa.
-  const alternarPronome = (v: string) =>
-    setP((x) => {
-      const tinha = x.pronomes.includes(v);
-      const sem = x.pronomes.filter((i) => i !== v && (v === "nao_dizer" ? false : i !== "nao_dizer"));
-      return { ...x, pronomes: tinha ? sem : [...sem, v] };
-    });
+  const alternar = (k: "atividades" | "objetivosVida" | "dificuldades" | "horarios" | "experiencia" | "trabalho" | "recebe" | "beneficios" | "pronomes", v: string) =>
+    setP((x) => ({ ...x, [k]: alternarOpcao(x[k] as string[], v, OPCAO_EXCLUSIVA[k]) }));
 
   const idade = calcularIdade(paraISO(dataBR));
   const valido = [
     p.nomeCompleto.trim().length >= 3 && p.apelido.trim().length >= 1 && idade !== null && idade >= 13 && idade <= 120 &&
       (!p.pronomes.includes("outro") || !!pronomeOutro.trim()) && (p.genero !== "outro" || !!generoOutro.trim()),
-    !!p.trabalho && !!p.faixaRenda,
-    !!p.ritmo,
-    !!p.controleFinancas && !!p.objetivoFinanceiro && !!p.reacaoQueda && p.experiencia.length > 0,
+    p.trabalho.length > 0 && !!p.faixaRenda && !!p.rendaVaria && p.recebe.length > 0,
+    !!p.moradia && !!p.dependentes && !!p.ritmo,
+    !!p.controleFinancas && !!p.fimMes && !!p.reserva && !!p.objetivoFinanceiro && !!p.reacaoQueda && p.experiencia.length > 0,
+    !!p.temDivida && (p.temDivida !== "sim" || (dividas.length > 0 && divAberta === -1 && dividas.every(dividaCompleta))),
     !!p.disciplina,
   ][passo] ?? false;
 
@@ -191,6 +174,7 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
       return;
     }
     await salvarPerfil(banco, final);
+    if (p.temDivida === "sim") await substituirDividas(banco, dividas.map(montarDivida).filter((d): d is Divida => d !== null));
     setPronto({ banco, perfil: final });
     setPasso(P_CONTA);
   }
@@ -259,7 +243,7 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
           </Text>
         </View>
 
-        <SetupStage compacto={passo >= 1 && passo <= 4} frente={frente} cartoes={cartoes} ativo={tipoIdx}
+        <SetupStage compacto={passo >= 1 && passo < P_SENHA} frente={frente} cartoes={cartoes} ativo={tipoIdx}
           fase={naConta ? "conta" : "perfil"} deckAberto={naConta}
           selo={passo === P_PRONTO ? (temConta ? PRONTO.selo : PRONTO.seloSemConta) : null} assentar={passo === P_PRONTO} />
 
@@ -284,7 +268,7 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
                     <Aviso cor={c.aviso}>Como você tem menos de 18, combine com um responsável antes de usar.</Aviso>
                   )}
                   <Pergunta texto="Quais pronomes você usa?" ajuda="Pode marcar mais de um. A Solis AI vai falar com você assim." />
-                  <Chips opcoes={PRONOMES} sel={p.pronomes} aoTocar={alternarPronome} />
+                  <Chips opcoes={PRONOMES} sel={p.pronomes} aoTocar={(v) => alternar("pronomes", v)} />
                   {p.pronomes.includes("outro") && (
                     <Campo rotulo="Escreva seus pronomes" dica="Ex.: ile/dile" valor={pronomeOutro} aoMudar={setPronomeOutro} autoCapitalize="none" />
                   )}
@@ -296,15 +280,25 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
 
               {passo === 1 && (
                 <>
-                  <Pergunta texto="Como você trabalha hoje?" />
-                  <Chips opcoes={trabalho(flexao)} sel={[p.trabalho]} aoTocar={(v) => set("trabalho", v)} lista />
+                  <Pergunta texto="Como você ganha dinheiro hoje?" ajuda="Pode marcar mais de uma. Muita gente tem um trabalho e um bico." />
+                  <Chips opcoes={trabalho(flexao)} sel={p.trabalho} aoTocar={(v) => alternar("trabalho", v)} />
                   <Pergunta texto="Quanto entra por mês, em média?" ajuda="Somando tudo o que você recebe." />
                   <Chips opcoes={RENDA} sel={[p.faixaRenda]} aoTocar={(v) => set("faixaRenda", v)} lista />
+                  <Pergunta texto="Esse valor muda de um mês para o outro?" />
+                  <Chips opcoes={RENDA_VARIA} sel={[p.rendaVaria]} aoTocar={(v) => set("rendaVaria", v)} />
+                  <Pergunta texto="Quando o dinheiro entra?" ajuda="Pode marcar mais de uma." />
+                  <Chips opcoes={RECEBE} sel={p.recebe} aoTocar={(v) => alternar("recebe", v)} />
+                  <Pergunta texto="Recebe algum benefício?" ajuda="Ajuda a Solis AI a lembrar das datas e dos seus direitos." />
+                  <Chips opcoes={BENEFICIOS} sel={p.beneficios} aoTocar={(v) => alternar("beneficios", v)} />
                 </>
               )}
 
               {passo === 2 && (
                 <>
+                  <Pergunta texto="Onde você mora?" />
+                  <Chips opcoes={MORADIA} sel={[p.moradia]} aoTocar={(v) => set("moradia", v)} lista />
+                  <Pergunta texto="Quantas pessoas dependem da sua renda, além de você?" />
+                  <Chips opcoes={DEPENDENTES} sel={[p.dependentes]} aoTocar={(v) => set("dependentes", v)} />
                   <Pergunta texto="O que ocupa o seu dia e o seu tempo livre?" />
                   <Chips opcoes={ATIVIDADES} sel={p.atividades} aoTocar={(v) => alternar("atividades", v)} />
                   <Pergunta texto="Como é a sua rotina?" />
@@ -316,8 +310,12 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
 
               {passo === 3 && (
                 <>
-                  <Pergunta texto="Como você lida com seu dinheiro hoje?" />
+                  <Pergunta texto="Como você cuida do seu dinheiro hoje?" />
                   <Chips opcoes={CONTROLE} sel={[p.controleFinancas]} aoTocar={(v) => set("controleFinancas", v)} lista />
+                  <Pergunta texto="No fim do mês, como costuma ficar?" />
+                  <Chips opcoes={FIM_MES} sel={[p.fimMes]} aoTocar={(v) => set("fimMes", v)} lista />
+                  <Pergunta texto="Se a renda parasse hoje, dá para se manter por quanto tempo?" />
+                  <Chips opcoes={RESERVA} sel={[p.reserva]} aoTocar={(v) => set("reserva", v)} lista />
                   <Pergunta texto="Qual é o seu principal objetivo com dinheiro?" />
                   <Chips opcoes={OBJ_FIN} sel={[p.objetivoFinanceiro]} aoTocar={(v) => set("objetivoFinanceiro", v as Perfil["objetivoFinanceiro"])} lista />
                   <Pergunta texto="Seu dinheiro guardado caiu 10% num mês. O que você faz?" />
@@ -327,7 +325,16 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
                 </>
               )}
 
-              {passo === 4 && (
+              {passo === P_DIVIDAS && (
+                <>
+                  <Pergunta texto="Você tem alguma dívida hoje?" ajuda="Conta atrasada, cartão, empréstimo, crediário... Tudo fica só no seu celular." />
+                  <Chips opcoes={TEM_DIVIDA} sel={[p.temDivida]} aoTocar={(v) => set("temDivida", v as Perfil["temDivida"])} lista />
+                  {p.temDivida === "sim" && <DividasEditor dividas={dividas} aberta={divAberta} setDividas={setDividas} setAberta={setDivAberta} />}
+                  {p.temDivida === "nao" && <Aviso cor={c.sucesso}>Ótimo! Se um dia aparecer alguma, a Solis AI te ajuda a organizar.</Aviso>}
+                </>
+              )}
+
+              {passo === P_DIVIDAS + 1 && (
                 <>
                   <Pergunta texto="Como está sua disciplina no dia a dia?" />
                   <Chips opcoes={DISCIPLINA} sel={[p.disciplina]} aoTocar={(v) => set("disciplina", v)} lista />
@@ -374,7 +381,7 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
           </View>
         </ScrollView>
 
-        {passo <= 4 && (
+        {passo < P_SENHA && (
           <View style={s.rodape}><BotaoCTA texto="Continuar" onPress={continuar} desativado={!valido} /></View>
         )}
         {passo === P_CONTA && (
@@ -390,6 +397,107 @@ function PerfilOnboarding({ aoConcluir, aoVoltarTour }: { aoConcluir: (banco: Ba
         )}
       </KeyboardAvoidingView>
     </SafeScreen>
+  );
+}
+
+/** Lista de dívidas com editor inline (uma aberta por vez). */
+function DividasEditor({ dividas, aberta, setDividas, setAberta }: {
+  dividas: DividaForm[]; aberta: number; setDividas: React.Dispatch<React.SetStateAction<DividaForm[]>>; setAberta: (i: number) => void;
+}) {
+  const c = useTema().cores;
+  const muda = (i: number, patch: Partial<DividaForm>) => setDividas((l) => l.map((d, k) => (k === i ? { ...d, ...patch } : d)));
+  const total = dividas.reduce((a, f) => { const d = dividaCompleta(f) ? montarDivida(f) : null; return a + (d ? valorDividaEm(d, 0) : 0); }, 0);
+  return (
+    <View>
+      {dividas.map((f, i) => {
+        const d = montarDivida(f);
+        const tp = TIPOS_DIVIDA.find((x) => x.v === f.tipo);
+        if (i !== aberta) {
+          const resumo = `${tp?.rotulo ?? "Dívida"}${credorDe(f) ? ` · ${credorDe(f)}` : ""}`;
+          const valor = d && dividaCompleta(f) ? formatarDinheiro(valorDividaEm(d, 0)) : "Completar";
+          return (
+            <Pressable key={i} onPress={() => setAberta(i)} accessibilityRole="button" accessibilityLabel={`${resumo}, ${valor}. Toque para editar`}
+              style={[s.divCard, { borderColor: c.borda, backgroundColor: c.superficie }]}>
+              <Text style={{ color: c.texto, fontWeight: "700", fontSize: 15, flex: 1 }}>{resumo}</Text>
+              <Text style={{ color: c.texto, fontWeight: "800", fontSize: 15 }}>{valor}</Text>
+            </Pressable>
+          );
+        }
+        const taxa = d ? taxaDaDivida(d) : null;
+        return (
+          <View key={i} style={[s.divCard, { borderColor: c.primario, backgroundColor: c.superficie, flexDirection: "column", alignItems: "stretch" }]}>
+            <Pergunta texto="Que tipo de dívida?" />
+            <Chips opcoes={TIPOS_DIV} sel={[f.tipo]} aoTocar={(v) => muda(i, { tipo: v as TipoDivida, credor: "", credorOutro: "" })} />
+            {tp && (tp.banco ? (
+              <>
+                <Pergunta texto="Em qual banco?" />
+                <Chips opcoes={BANCOS_DIV} sel={[f.credor]} aoTocar={(v) => muda(i, { credor: v })} />
+                {f.credor === "Outro" && <Campo rotulo="Nome do banco" dica="Ex.: Banco Pan" valor={f.credorOutro} aoMudar={(v) => muda(i, { credorOutro: v })} autoCapitalize="words" />}
+              </>
+            ) : (
+              <Campo rotulo={f.tipo === "pessoa" ? "Com quem?" : "Onde você deve?"} dica={f.tipo === "contas" ? "Ex.: Enel, Sabesp" : "Ex.: Casas Bahia"}
+                valor={f.credorOutro} aoMudar={(v) => muda(i, { credorOutro: v })} autoCapitalize="words" />
+            ))}
+            {tp && (
+              <>
+                <Campo rotulo={f.emDia ? "Quanto falta pagar? (R$)" : "Quanto era quando atrasou? (R$)"} dica="0,00" valor={f.valor}
+                  aoMudar={(v) => muda(i, { valor: mascaraValor(v) })} teclado="number-pad" />
+                <View style={[s.chips, { marginTop: 12 }]}>
+                  <Pressable onPress={() => muda(i, { emDia: !f.emDia, venc: "" })} accessibilityRole="switch" accessibilityState={{ checked: f.emDia }}
+                    style={[s.chip, f.emDia ? { borderColor: c.primario, backgroundColor: c.primario } : { borderColor: c.borda, backgroundColor: c.superficie }]}>
+                    <Text style={{ color: f.emDia ? c.sobrePrimario : c.texto, fontWeight: "600", fontSize: 14 }}>Ainda está em dia</Text>
+                  </Pressable>
+                </View>
+                {!f.emDia && <Campo rotulo="Desde quando está atrasada?" dica="DD/MM/AAAA" valor={f.venc} aoMudar={(v) => muda(i, { venc: mascaraData(v) })} teclado="number-pad" />}
+                <Pergunta texto="Seu nome ficou sujo por ela?" />
+                <Chips opcoes={NEGATIVADA} sel={[f.negativada]} aoTocar={(v) => muda(i, { negativada: v as Negativada })} />
+                {tp.modalidade && (
+                  <Campo rotulo="Sabe a taxa de juros do contrato? (% ao mês, opcional)" dica={taxa ? `Ex.: ${String(taxa.taxaMes).replace(".", ",")}` : ""}
+                    valor={f.taxa} aoMudar={(v) => muda(i, { taxa: v.replace(/[^\d,.]/g, "").slice(0, 6) })} teclado="decimal-pad" />
+                )}
+              </>
+            )}
+            {d && taxa && (
+              <View accessibilityLiveRegion="polite">
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 18 }}>
+                  {([["Hoje", 0], ["Em 30 dias", 30], ["Em 90 dias", 90]] as const).map(([rot, dias]) => (
+                    <View key={rot} style={[s.divProj, { backgroundColor: dias === 90 ? c.erro + "22" : c.primarioSuave }]}>
+                      <Text style={{ color: c.textoSuave, fontSize: 11 }}>{rot}</Text>
+                      <Text style={{ color: c.texto, fontWeight: "800", fontSize: 15, fontVariant: ["tabular-nums"] }}>{formatarDinheiro(valorDividaEm(d, dias))}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={{ color: c.textoSuave, fontSize: 12, lineHeight: 18, marginTop: 8 }}>
+                  {f.emDia ? "Em dia: ainda sem juros de atraso." : `Juros de ${String(taxa.taxaMes).replace(".", ",")}% ao mês, ${taxa.descricao}.`}
+                  {f.tipo === "cartao" && !f.emDia ? " No cartão, juros e encargos não passam do valor da dívida (Lei 14.690/2023)." : ""}
+                  {" É uma estimativa: o valor certo está no app do banco ou no boleto."}
+                </Text>
+              </View>
+            )}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 }}>
+              <Pressable onPress={() => { setDividas((l) => l.filter((_, k) => k !== i)); setAberta(-1); }} accessibilityRole="button"
+                style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
+                <Text style={{ color: c.erro, fontWeight: "700" }}>Remover</Text>
+              </Pressable>
+              <View style={{ flex: 1 }}>
+                <BotaoCTA texto="Salvar dívida" onPress={() => setAberta(-1)} desativado={!dividaCompleta(f)} />
+              </View>
+            </View>
+          </View>
+        );
+      })}
+      {aberta === -1 && (
+        <Pressable onPress={() => { setDividas((l) => [...l, NOVA_DIVIDA]); setAberta(dividas.length); }} accessibilityRole="button"
+          style={{ minHeight: 44, justifyContent: "center", marginTop: 12 }}>
+          <Text style={{ color: c.primario, fontWeight: "700", fontSize: 15 }}>+ Adicionar {dividas.length ? "outra dívida" : "uma dívida"}</Text>
+        </Pressable>
+      )}
+      {total > 0 && (
+        <Text style={{ color: c.textoSuave, fontSize: 14, lineHeight: 20, marginTop: 16 }}>
+          Total estimado hoje: <Text style={{ color: c.texto, fontWeight: "800" }}>{formatarDinheiro(total)}</Text>. A Solis AI vai usar isso para montar um plano de saída com você.
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -445,7 +553,7 @@ function Aviso({ cor, children }: { cor: string; children: React.ReactNode }) {
 
 function Campo(props: {
   rotulo: string; dica?: string; valor: string; aoMudar: (v: string) => void;
-  teclado?: "default" | "number-pad"; autoCapitalize?: "none" | "words";
+  teclado?: "default" | "number-pad" | "decimal-pad"; autoCapitalize?: "none" | "words";
 }) {
   const { cores: c } = useTema();
   const [foco, setFoco] = useState(false);
@@ -533,5 +641,7 @@ const s = StyleSheet.create({
   botaoTextoCheio: { color: "#fff", fontWeight: "700", fontSize: 16, letterSpacing: 0.2 },
   fim: { padding: 24, gap: 16, alignItems: "stretch", justifyContent: "center", flexGrow: 1 },
   cartao: { borderWidth: 1, borderRadius: 20, padding: 18, gap: 4 },
+  divCard: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 12, padding: 14, borderRadius: 16, borderWidth: 1, minHeight: 56 },
+  divProj: { flex: 1, borderRadius: 12, padding: 10 },
   cartaoDestaque: { borderWidth: 1.5, borderRadius: 20, padding: 18, gap: 4 },
 });

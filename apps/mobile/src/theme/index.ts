@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import { Appearance, useColorScheme } from "react-native";
 import type { PreferenciaTema } from "@solis/dados";
 import { FAMILIA } from "./fontes";
+import { useAccent, sobreCor } from "../contexto/AccentContext";
 
 /**
  * Tokens tipográficos com família explícita (usados direto na Splash, no Desbloqueio e na marca).
@@ -94,7 +95,11 @@ export const auxiliares = { preto: "#000000", branco: "#FFFFFF", offwhite: "#F6F
  */
 export const temaClaroNovo: Tema = {
   ...temaClaro,
-  cores: { ...temaClaro.cores, fundo: auxiliares.offwhite, superficie: auxiliares.branco, borda: "#E4DDCF", tabBar: auxiliares.branco },
+  // claro frio e limpo: fundo cinza-azulado, cards brancos, borda quase invisível
+  cores: {
+    ...temaClaro.cores, fundo: "#F2F4F8", superficie: auxiliares.branco, borda: "#E7E9EF", tabBar: auxiliares.branco,
+    texto: "#141A26", textoSuave: "#6B7385", tabInativa: "#9AA1B0", erro: "#D23B3B", sucesso: "#1E8A56",
+  },
 };
 export const temaEscuroNovo: Tema = {
   ...temaEscuro,
@@ -105,10 +110,15 @@ export const temaEscuroNovo: Tema = {
 const TemaForcado = createContext<Tema | null>(null);
 export const ForcarTema = TemaForcado.Provider;
 
-/** Tema das telas novas. */
+/** Tema das telas novas — cor de destaque vem do AccentContext. */
 export function useTema(): Tema {
   const esquema = useColorScheme();
-  return useContext(TemaForcado) ?? (esquema === "dark" ? temaEscuroNovo : temaClaroNovo);
+  const { corInfo } = useAccent();
+  const base = useContext(TemaForcado) ?? (esquema === "dark" ? temaEscuroNovo : temaClaroNovo);
+  // a variante (escura/clara) segue o tema efetivo, inclusive quando ele é forçado (onboarding)
+  const primario = base.dark ? corInfo.hex : corInfo.hexClaro, sobrePrimario = sobreCor(primario);
+  // primarioSuave também segue a cor escolhida (~11% de opacidade)
+  return { ...base, cores: { ...base.cores, primario, sobrePrimario, tabAtiva: primario, primarioSuave: base.dark ? `${primario}22` : `${primario}1C` } };
 }
 
 /** Visual clássico: use só em onboarding, desbloqueio, restaurar backup e criar senha. */
@@ -138,8 +148,14 @@ export const coresClasseAtivo = {
   renda_fixa: "#11A85F", acao: "#1F5FAD", fii: "#9B3DD1", etf: "#F26A1B", cripto: "#D9A21B", outro: "#7A8290",
 } as const;
 
+/** Solis AI: balão da pessoa em Burning Flame (texto Abyssal) nos dois temas; borda azul nas respostas sobre investimentos. */
+export const coresSolisAI = { chama: "#FFB162", sobreChama: "#1B2632", invest: "#1F5FAD" } as const;
+
 /** Estrela de favorito no Mercado. */
 export const corFavorito = "#E0A21B";
 
 /** Base escura do cartão físico e da carteira (a cor do banco ou da marca é misturada sobre ela). */
+/** Card de identidade do Perfil: Abyssal no tema escuro; no claro usa `cartaoIdentidadeClaro`. */
+export const cartaoIdentidadeClaro = { fundo: "#FFFFFF", fundoFim: "#F1F3F8", texto: "#141A26", textoSuave: "#6B7385", divisor: "rgba(20,26,38,0.10)", rodape: "rgba(20,26,38,0.04)", aba: "#E4E8F0", borda: "#DDE1EA" } as const;
+export const cartaoIdentidade = { fundo: "#1B2632", fundoFim: "#0E141B", texto: "#EEE9DF", textoSuave: "#A9A293", divisor: "rgba(238,233,223,0.14)", rodape: "rgba(255,255,255,0.05)", aba: "#141B23" } as const;
 export const cartaoFisico = { fundo: "#0B0B10", fundoFim: "#07070A", versoFundo: "#141419", bolsoEscuro: "#2C2731", bolsoEscuroFim: "#1B181F" } as const;
