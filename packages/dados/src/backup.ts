@@ -6,7 +6,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import * as SQLite from "expo-sqlite";
 import { fecharBanco, bancoCorrente, aplicarSenha, KDF_DEFAULTS } from "./vault.js";
-import { removerChave, lerSalt, lerPrefs, salvarSalt } from "./keystore.js";
+import { removerChave, removerTudoLocal, lerSalt, lerPrefs, salvarSalt } from "./keystore.js";
 import { montarPacote, lerPacote } from "./pacoteBackup.js";
 
 const NOME_BANCO = "solis.db";
@@ -54,7 +54,7 @@ export async function restaurarBackup(uriArquivo: string, senha: string): Promis
     throw new Error("Senha errada ou backup corrompido.");
   }
 
-  await apagarTudo();
+  await limparCofre();
   await FileSystem.moveAsync({ from: BASE_TEMP, to: BASE_BANCO });
   await salvarSalt(pacote.salt, false, pacote.kdf);
 }
@@ -64,11 +64,8 @@ export async function limparBackupTemporario(caminho: string): Promise<void> {
   await FileSystem.deleteAsync(caminho, { idempotent: true });
 }
 
-/**
- * Apaga todos os dados do usuário: fecha o banco, remove o arquivo, sidecars e a chave.
- * Irreversível — o chamador deve confirmar antes.
- */
-export async function apagarTudo(): Promise<void> {
+/** Fecha e apaga só o banco, os sidecars e a chave. A restauração usa este: o arquivo temporário do backup tem de sobrar. */
+async function limparCofre(): Promise<void> {
   await fecharBanco();
   await Promise.all([
     FileSystem.deleteAsync(BASE_BANCO, { idempotent: true }),
@@ -77,6 +74,34 @@ export async function apagarTudo(): Promise<void> {
     limparBackupsCacheAsync(),
   ]);
   await removerChave();
+}
+
+/**
+ * Apaga TUDO que o Solis guardou no aparelho: o banco e seus arquivos auxiliares, a foto de perfil, o modelo da Solis AI,
+ * backups e arquivos temporários, e todas as chaves e preferências (cofre do Android e armazenamento simples).
+ * Irreversível: o chamador deve confirmar antes. Devolve o que não deu para apagar; lista vazia = nada sobrou.
+ */
+export async function apagarTudo(): Promise<string[]> {
+  await limparCofre();
+  await removerTudoLocal();
+  const restos: string[] = [];
+  const doc = FileSystem.documentDirectory;
+  if (doc) {
+    let nomes: string[] = [];
+    try { nomes = await FileSystem.readDirectoryAsync(doc); } catch { /* sem pasta, sem o que apagar */ }
+    for (const n of nomes) {
+      try { await FileSystem.deleteAsync(`${doc}${n}`, { idempotent: true }); } catch { restos.push(n); }
+    }
+  }
+  // Cache (cópias de arquivos escolhidos, backups temporários): só tenta; o sistema já trata essa pasta como descartável.
+  const cache = FileSystem.cacheDirectory;
+  if (cache) {
+    try {
+      for (const n of await FileSystem.readDirectoryAsync(cache)) await FileSystem.deleteAsync(`${cache}${n}`, { idempotent: true }).catch(() => {});
+    } catch { /* idem */ }
+  }
+  if (await lerPrefs().catch(() => null)) restos.push("chave de acesso");
+  return restos;
 }
 
 async function limparBackupsCacheAsync(): Promise<void> {

@@ -56,6 +56,36 @@ export async function abrirBanco(senha: string): Promise<Banco> {
   return banco;
 }
 
+/** Confere a senha numa segunda conexão, sem mexer no banco que está aberto. */
+export async function senhaConfere(senha: string): Promise<boolean> {
+  const outra = await SQLite.openDatabaseAsync(NOME_BANCO, { enableChangeListener: false });
+  try {
+    await aplicarSenha(outra, senha);
+    await outra.execAsync("SELECT count(*) FROM sqlite_master");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await outra.closeAsync().catch(() => {});
+  }
+}
+
+/**
+ * Troca a senha do cofre: confere a atual, recifra o banco aberto (PRAGMA rekey) e confere a nova.
+ * Se a nova não abrir o banco, volta para a atual e lança erro. Não conta como tentativa errada de desbloqueio.
+ * shortcut: backups .solis antigos continuam com a senha antiga; a tela avisa para exportar de novo.
+ */
+export async function trocarSenha(atual: string, nova: string): Promise<void> {
+  if (!(await senhaConfere(atual))) throw new Error("A senha atual não confere.");
+  const banco = bancoCorrente();
+  const aspas = (s: string) => s.replace(/'/g, "''");
+  await banco.execAsync(`PRAGMA rekey = '${aspas(nova)}'`);
+  if (!(await senhaConfere(nova))) {
+    await banco.execAsync(`PRAGMA rekey = '${aspas(atual)}'`);
+    throw new Error("Não deu para trocar a senha. A senha antiga continua valendo.");
+  }
+}
+
 /** Fecha a conexão atual (ex: ao bloquear o app por inatividade). */
 export async function fecharBanco(): Promise<void> {
   if (_banco) {

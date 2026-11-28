@@ -29,7 +29,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import * as SQLite from "expo-sqlite";
-import { abrirBanco, fecharBanco } from "../src/vault.js";
+import { abrirBanco, fecharBanco, trocarSenha } from "../src/vault.js";
 
 describe("vault", () => {
   beforeEach(() => {
@@ -68,5 +68,51 @@ describe("vault", () => {
 
     await expect(abrirBanco("senha_errada")).rejects.toThrow("file is not a database");
     await fecharBanco();
+  });
+
+  describe("trocarSenha", () => {
+    /** Banco de mentira: cada conexão guarda a chave que recebeu; o SELECT só passa com a chave real. */
+    function bancoFalso(chaveReal: { v: string }, rekeys: string[]) {
+      vi.mocked(SQLite.openDatabaseAsync).mockImplementation(async () => {
+        let chave = "";
+        return {
+          execAsync: vi.fn(async (sql: string) => {
+            const key = /PRAGMA key = '(.*)'/.exec(sql); if (key) chave = key[1]!;
+            const re = /PRAGMA rekey = '(.*)'/.exec(sql); if (re) { chaveReal.v = re[1]!; rekeys.push(re[1]!); }
+            if (sql.startsWith("SELECT") && chave !== chaveReal.v) throw new Error("file is not a database");
+          }),
+          closeAsync: vi.fn().mockResolvedValue(undefined),
+        } as unknown as SQLite.SQLiteDatabase;
+      });
+    }
+
+    it("recifra com a nova senha quando a atual confere", async () => {
+      const real = { v: "Antiga#2026abc" }, rekeys: string[] = [];
+      bancoFalso(real, rekeys);
+      await abrirBanco("Antiga#2026abc");
+      await trocarSenha("Antiga#2026abc", "Nova!Senha2027x");
+      expect(real.v).toBe("Nova!Senha2027x");
+      expect(rekeys).toEqual(["Nova!Senha2027x"]);
+      await fecharBanco();
+    });
+
+    it("com a senha atual errada, lança erro e não recifra nada", async () => {
+      const real = { v: "Antiga#2026abc" }, rekeys: string[] = [];
+      bancoFalso(real, rekeys);
+      await abrirBanco("Antiga#2026abc");
+      await expect(trocarSenha("errada", "Nova!Senha2027x")).rejects.toThrow("não confere");
+      expect(rekeys).toEqual([]);
+      expect(real.v).toBe("Antiga#2026abc");
+      await fecharBanco();
+    });
+
+    it("aspas na senha são escapadas", async () => {
+      const real = { v: "Antiga#2026abc" }, rekeys: string[] = [];
+      bancoFalso(real, rekeys);
+      await abrirBanco("Antiga#2026abc");
+      await trocarSenha("Antiga#2026abc", "Nova'Senha2027x");
+      expect(rekeys).toEqual(["Nova''Senha2027x"]);
+      await fecharBanco();
+    });
   });
 });

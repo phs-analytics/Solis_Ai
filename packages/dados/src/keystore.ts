@@ -11,6 +11,7 @@
  */
 
 import * as SecureStore from "expo-secure-store";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const SALT_ID = "solis_salt_v1";
 const SALT_ID_BIO = "solis_salt_bio_v1";
@@ -65,6 +66,25 @@ export async function salvarChaveBrapi(chave: string | null): Promise<void> {
   else await SecureStore.deleteItemAsync(BRAPI_ID);
 }
 
+const COR_DESTAQUE_ID = "solis_cor_destaque_v1";
+const IDIOMA_ID = "solis_idioma_v1";
+
+/** Cor de destaque personalizada (id da paleta). Padrão: "solis" (Burning Flame). */
+export async function lerCorDestaque(): Promise<string> {
+  return (await SecureStore.getItemAsync(COR_DESTAQUE_ID)) || "solis";
+}
+export async function salvarCorDestaque(id: string): Promise<void> {
+  await SecureStore.setItemAsync(COR_DESTAQUE_ID, id);
+}
+
+/** Idioma do app. Padrão: "pt-BR". */
+export async function lerIdioma(): Promise<string> {
+  return (await SecureStore.getItemAsync(IDIOMA_ID)) || "pt-BR";
+}
+export async function salvarIdioma(idioma: string): Promise<void> {
+  await SecureStore.setItemAsync(IDIOMA_ID, idioma);
+}
+
 import type { KdfParams } from "./vault.js";
 import { KDF_DEFAULTS } from "./vault.js";
 
@@ -101,6 +121,29 @@ export async function lerPrefs(): Promise<Prefs | null> {
   const raw = await SecureStore.getItemAsync(PREFS_ID);
   if (!raw) return null;
   return JSON.parse(raw) as Prefs;
+}
+
+export async function biometriaAtiva(): Promise<boolean> {
+  return !!(await lerPrefs())?.biometriaAtiva;
+}
+
+/** Liga ou desliga a biometria movendo o salt de slot. Se a pessoa cancelar a digital, nada muda. */
+export async function definirBiometria(ativo: boolean): Promise<void> {
+  const prefs = await lerPrefs();
+  if (!!prefs?.biometriaAtiva === ativo) return;
+  const salt = await lerSalt();
+  if (!salt) throw new Error("Acesso ainda não configurado.");
+  await salvarSalt(salt, ativo, prefs?.kdf);
+  await SecureStore.deleteItemAsync(ativo ? SALT_ID : SALT_ID_BIO);
+}
+
+/** Tudo que o app guarda no cofre do Android e no armazenamento simples: chaves, preferências, tema, cor, idioma, Pluggy e brapi. */
+export async function removerTudoLocal(): Promise<void> {
+  await Promise.all([
+    ...[SALT_ID, SALT_ID_BIO, PREFS_ID, COTACOES_ID, TEMA_ID, "solis_privacidade_v1", "solis_brapi_v1", "solis_cor_destaque_v1", "solis_idioma_v1", "solis_pluggy_v1"]
+      .map((id) => SecureStore.deleteItemAsync(id)),
+    AsyncStorage.clear(),
+  ]);
 }
 
 /** Remove salt e prefs (apagar tudo / redefinir senha). */
