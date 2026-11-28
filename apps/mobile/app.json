@@ -40,6 +40,13 @@
       "./plugins/withAndroidBuildConfig",
       "expo-secure-store",
       [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "O Solis usa o microfone só quando você toca no botão de falar, para transformar sua pergunta em texto no próprio celular.",
+          "speechRecognitionPermission": "O Solis transforma sua fala em texto no próprio celular. O áudio não é guardado nem enviado."
+        }
+      ],
+      [
         "expo-font",
         {
           "fonts": ["./assets/fonts/uicons-bold-rounded.ttf"]
