@@ -26,6 +26,8 @@ Repositório: <https://github.com/phs-analytics/Solis_Ai>
 | Contas, lançamentos e categorias que você cadastra | Funcionar o app |
 | Configurações do app (tema, senha mestra) | Preferências pessoais |
 | Data e hora em que você aceitou estes termos | Conformidade legal (LGPD art. 7º) |
+| Perfil (nome, pronomes, gênero, nascimento, perfil de investidor) e dívidas que você cadastra | Personalizar o app e a Solis AI; fica no banco cifrado |
+| Foto de perfil (opcional) | Mostrar no seu Perfil. É copiada para a pasta privada do app, que outros apps não acessam; não fica dentro do banco cifrado e não entra no backup `.solis` |
 
 ### O que **não** coletamos
 
@@ -52,6 +54,8 @@ O app consulta serviços externos para exibir indicadores e cotações. A opçã
 |---|---|---|---|
 | Banco Central do Brasil (`api.bcb.gov.br`) | Nada (consulta pública) | Selic e CDI | Legítimo interesse público |
 | IBGE (`servicodados.ibge.gov.br`) | Nada (consulta pública) | IPCA mensal | Legítimo interesse público |
+| Banco Central do Brasil, "Taxas de juros por instituição financeira" (`olinda.bcb.gov.br`) | Nada (consulta pública; a tabela inteira é baixada e o filtro por banco é feito no seu celular) | Comparar juros de empréstimo, cartão e cheque especial | Legítimo interesse público |
+| Notícias do gov.br (RSS público) | Nada (só leitura; o app abre apenas links gov.br) | Notícias sobre dívidas, renegociação e direitos | Legítimo interesse público |
 | **brapi.dev** | Códigos de ativos (ex.: PETR4) que você abre, favorita ou tem na carteira, e o texto que você digita na busca de Mercado; a sua chave da brapi, se você cadastrar uma | Cotação, lista "Em alta" e histórico de preços | **Legítimo interesse** (ligado por padrão; você desliga em Mais) |
 
 > **brapi.dev** é um serviço terceiro brasileiro de dados de mercado. Com as cotações online ligadas, os códigos dos seus ativos (ex.: "PETR4", "VALE3") são enviados ao servidor da brapi.dev para retornar o preço atual. Esses códigos **não identificam você pessoalmente**, mas revelam quais ativos você acompanha. A política de privacidade da brapi.dev está em <https://brapi.dev>.
@@ -59,6 +63,8 @@ O app consulta serviços externos para exibir indicadores e cotações. A opçã
 > Para não enviar nenhum dado à brapi.dev, desligue "Buscar cotações online" em Mais. A carteira continua mostrando os valores que vieram do seu banco.
 >
 > A chave da brapi (opcional) fica só no armazenamento seguro do celular e é enviada apenas à brapi.dev.
+>
+> A mesma opção "Buscar cotações online" também controla o download, no máximo uma vez por dia, das taxas de juros do Banco Central e das notícias do gov.br. Nenhum dado seu vai nessas consultas. As dívidas que você cadastrar no Solis ficam apenas no banco de dados cifrado do seu celular e nunca são enviadas a ninguém.
 
 ### Conexão bancária com o Meu Pluggy (opcional, desligada por padrão)
 
@@ -79,7 +85,7 @@ O app consulta serviços externos para exibir indicadores e cotações. A opçã
 |---|---|
 | Acessar seus dados | Todos estão no app, visíveis para você |
 | Exportar seus dados | Mais → Exportar backup (arquivo `.solis` cifrado; abre só com a sua senha). Você escolhe onde guardar, como o seu Google Drive; o Solis não envia o arquivo para lugar nenhum. Quem tiver o arquivo pode tentar adivinhar a senha sem limite de tentativas; por isso a senha tem no mínimo 12 caracteres. |
-| Excluir seus dados | Menu → Configurações → Apagar todos os dados |
+| Excluir seus dados | Mais → Apagar todos os dados (apaga o banco, a foto, as chaves, as preferências e o modelo da Solis AI, e volta ao cadastro) |
 | Saber quais fornecedores processam seus dados | Seção 4 acima (brapi.dev, ligada por padrão; Pluggy, só se você conectar) |
 | Parar de enviar códigos à brapi.dev | Desligue "Buscar cotações online" em Mais |
 | Revogar todo consentimento | Desinstale o app — os dados são apagados pelo Android |
@@ -100,6 +106,8 @@ A Solis AI roda **localmente no seu aparelho**.
 - Nunca envia seus dados para servidores externos.
 - Nunca retreina o modelo com seus dados sem sua permissão explícita.
 - Todo conteúdo gerado pela IA é identificado como tal dentro do app.
+- O histórico da conversa fica guardado no banco cifrado do aparelho. Você pode apagá-lo a qualquer momento no botão de limpar do chat.
+- **Microfone (opcional):** só é usado quando você toca no botão de falar, e só depois de você permitir. A fala vira texto **no próprio aparelho** (reconhecimento offline do Android). O Solis não usa reconhecimento pela internet; se o celular não tiver o offline, o botão avisa e não grava nada. O áudio não é guardado.
 
 ---
 
