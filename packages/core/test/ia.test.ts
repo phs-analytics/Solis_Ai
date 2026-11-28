@@ -4,7 +4,7 @@ import { sugerirCategoriaHint, aprenderCorrecao, sugerirCategoria } from "../src
 import type { ContextoFinanceiro } from "../src/ia/regras.js";
 
 const CTX_BASE: ContextoFinanceiro = {
-  mes: 11, ano: 2026,
+  mes: 11, ano: 2026, hoje: "2026-11-21",
   totalReceitas: 300000,
   totalDespesas: 200000,
   saldoMes: 100000,
@@ -48,7 +48,7 @@ describe("responder", () => {
   it("responde sobre recorrentes", () => {
     const r = responder("quais contas vencem em breve?", CTX_BASE);
     expect(r.texto).toContain("Aluguel");
-    expect(r.texto).toContain("2026-12-05");
+    expect(r.texto).toContain("05/12");
   });
 
   it("retorna dica para pergunta desconhecida", () => {

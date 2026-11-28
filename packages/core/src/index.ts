@@ -11,3 +11,6 @@ export * from './pronomes.js';
 export * from './recorrencia.js';
 export * from './resumo.js';
 export * from './tipoLancamento.js';
+export * from './dividas/index.js';
+export * from './conquistas.js';
+export * from './notificacoes.js';

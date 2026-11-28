@@ -9,12 +9,22 @@ export type Perfil = {
   pronomes: string[]; // a pessoa pode usar mais de um; texto livre quando escolhe "Outro"
   genero: string;
   nascimento: string; // AAAA-MM-DD
-  trabalho: string;
+  /** Pode ter mais de um (ex.: CLT e bico). Perfis antigos guardavam um texto só. */
+  trabalho: string[];
   faixaRenda: string;
+  rendaVaria: string;
+  recebe: string[];
+  beneficios: string[];
+  moradia: string;
+  /** Pessoas que dependem da renda, além da própria pessoa ("4" = 4 ou mais). */
+  dependentes: string;
   atividades: string[];
   ritmo: string;
   objetivosVida: string[];
   controleFinancas: string;
+  fimMes: string;
+  reserva: string;
+  temDivida: "" | "sim" | "nao" | "nao_dizer";
   objetivoFinanceiro: ObjetivoFinanceiro | "";
   reacaoQueda: ReacaoQueda | "";
   experiencia: Experiencia[];
@@ -22,14 +32,16 @@ export type Perfil = {
   dificuldades: string[];
   horarios: string[];
   perfilInvestidor?: PerfilInvestidor;
+  /** Foto escolhida na galeria, copiada para a pasta privada do app (file://). */
+  fotoUri?: string;
   concluidoEm?: string;
 };
 
 export const PERFIL_VAZIO: Perfil = {
   nomeCompleto: "", apelido: "", pronomes: [], genero: "", nascimento: "",
-  trabalho: "", faixaRenda: "",
+  trabalho: [], faixaRenda: "", rendaVaria: "", recebe: [], beneficios: [], moradia: "", dependentes: "",
   atividades: [], ritmo: "", objetivosVida: [],
-  controleFinancas: "", objetivoFinanceiro: "", reacaoQueda: "", experiencia: [],
+  controleFinancas: "", fimMes: "", reserva: "", temDivida: "", objetivoFinanceiro: "", reacaoQueda: "", experiencia: [],
   disciplina: "", dificuldades: [], horarios: [],
 };
 
@@ -64,4 +76,14 @@ export function calcularIdade(nascimento: string, hoje = new Date()): number | n
   let idade = hoje.getFullYear() - a;
   if (hoje.getMonth() < mes - 1 || (hoje.getMonth() === mes - 1 && hoje.getDate() < d)) idade--;
   return idade;
+}
+
+/** Opção que não combina com as outras do mesmo grupo (ex.: "Nunca investi" com "Poupança"). */
+export const OPCAO_EXCLUSIVA: Record<string, string> = { pronomes: "nao_dizer", experiencia: "nenhuma", beneficios: "nenhum", dificuldades: "nada" };
+
+/** Marca ou desmarca `v`; marcar a exclusiva limpa as outras, e marcar outra tira a exclusiva. */
+export function alternarOpcao(atual: string[], v: string, exclusiva?: string): string[] {
+  if (atual.includes(v)) return atual.filter((x) => x !== v);
+  if (exclusiva && v === exclusiva) return [v];
+  return [...atual.filter((x) => x !== exclusiva), v];
 }
