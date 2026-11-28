@@ -7,7 +7,7 @@
 import { File, Paths, DownloadTask } from "expo-file-system";
 import { initLlama, type LlamaContext } from "llama.rn";
 import type { ContextoFinanceiro, RespostaIA } from "@solis/core";
-import { ESTADOS, flexaoDe, responder } from "@solis/core";
+import { AVISO_INVESTIMENTO, ESTADOS, detectarIntencao, fatosParaModelo, flexaoDe, responder } from "@solis/core";
 
 const MODELO_URL =
   "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
@@ -47,9 +47,13 @@ export async function baixarModelo(
 }
 
 export function removerModelo(): void {
+  liberarModelo();
   const f = arquivoModelo();
   if (f.exists) f.delete();
-  liberarModelo();
+  // Sobras de um download interrompido (o nome começa igual) também saem.
+  for (const item of Paths.document.list()) {
+    if (item.name.startsWith(NOME_ARQUIVO) && item.exists) item.delete();
+  }
 }
 
 let _ctx: LlamaContext | null = null;
@@ -58,7 +62,7 @@ export async function iniciarModelo(): Promise<boolean> {
   if (_ctx) return true;
   if (!modeloExiste()) return false;
   try {
-    _ctx = await initLlama({ model: caminhoModelo(), n_ctx: 512, n_threads: 4 });
+    _ctx = await initLlama({ model: caminhoModelo(), n_ctx: 2048, n_threads: 4 });
     return true;
   } catch {
     _ctx = null;
@@ -71,51 +75,60 @@ export function liberarModelo(): void {
   _ctx = null;
 }
 
-function montarSystemPrompt(ctx: ContextoFinanceiro): string {
-  const fmt = (c: number) =>
-    (Math.abs(c) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export function montarSystemPrompt(ctx: ContextoFinanceiro): string {
   return [
-    "Você é a Solis AI, assistente financeira pessoal. Responda em português do Brasil,",
-    "de forma simples e direta. NUNCA recomende investimentos específicos.",
+    "Você é a Solis AI, assistente de organização financeira que roda offline no celular da pessoa.",
+    "Responda em português do Brasil, simples e direto, em no máximo 4 frases curtas.",
+    "",
+    "REGRAS OBRIGATÓRIAS:",
+    "1. Use SOMENTE os FATOS abaixo. Eles vêm do aplicativo e são a única verdade.",
+    "2. NUNCA invente números, valores, datas, categorias, metas, contas ou nomes de bancos.",
+    "3. Não faça contas novas além de somar ou comparar valores que estão nos FATOS.",
+    "4. Se a pergunta for sobre algo que não está nos FATOS, diga: \"Ainda não há registros sobre isso no Solis\" e indique onde cadastrar (Início, Cartões, Metas ou Invest.).",
+    "5. NUNCA recomende investimentos, ativos, compra ou venda. Pode só descrever os dados da própria pessoa.",
+    "6. Se não souber, diga que não sabe. Não adivinhe.",
     ...(ctx.pessoa ? [
       `Chame a pessoa de "${ctx.pessoa.apelido}".`,
       ctx.pessoa.pronomes.length && !ctx.pessoa.pronomes.includes("Prefiro não dizer")
         ? `A pessoa usa os pronomes ${ctx.pessoa.pronomes.join(", ")}. Flexione o gênero das palavras de acordo com eles${
             flexaoDe(ctx.pessoa.pronomes) === "neutro" ? "." : ` (ex.: "você está ${ESTADOS[flexaoDe(ctx.pessoa.pronomes)].pronto}").`}`
-        : "Não presuma gênero: prefira frases neutras (\"você conseguiu\" em vez de \"você está pronto/pronta\").",
+        : "Não presuma gênero: prefira frases neutras.",
     ] : []),
     "",
-    `Dados do usuário em ${ctx.mes}/${ctx.ano}:`,
-    `- Receitas: ${fmt(ctx.totalReceitas)} | Despesas: ${fmt(ctx.totalDespesas)} | Saldo: ${fmt(ctx.saldoMes)}`,
-    `- Orçamentos estourados: ${ctx.orcamentos.filter((o) => o.restanteCentavos < 0).length}`,
-    `- Metas em andamento: ${ctx.metas.filter((m) => m.pct < 1).length}`,
-    `- Recorrentes próximos 30 dias: ${ctx.recorrentesProximos.length}`,
-    "",
-    "Responda com base nesses dados. Máximo 3 frases curtas.",
+    "FATOS:",
+    fatosParaModelo(ctx),
   ].join("\n");
 }
 
+const INVEST = /invest|carteira|acoes|\bacao\b|renda fixa|\bcdb\b|tesouro|\bfii|cripto|bitcoin/;
+
+/**
+ * Perguntas que o motor de regras reconhece são respondidas por ele (números exatos);
+ * o modelo só entra nas perguntas livres, preso aos fatos do cofre.
+ */
 export async function gerarResposta(
   pergunta: string,
   ctx: ContextoFinanceiro
 ): Promise<RespostaIA> {
+  if (detectarIntencao(pergunta) !== "desconhecida") return responder(pergunta, ctx);
   if (!_ctx) {
     const ok = await iniciarModelo();
     if (!ok) return responder(pergunta, ctx);
   }
+  const aviso = INVEST.test(pergunta.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")) ? { aviso: AVISO_INVESTIMENTO } : {};
   try {
     const resultado = await _ctx!.completion({
       messages: [
         { role: "system", content: montarSystemPrompt(ctx) },
         { role: "user", content: pergunta },
       ],
-      n_predict: 200,
-      temperature: 0.3,
+      n_predict: 220,
+      temperature: 0.2,
       stop: ["<|im_end|>", "\n\n\n"],
     });
     const texto = resultado.text.trim();
     if (!texto) return responder(pergunta, ctx);
-    return { texto, tipo: "info" };
+    return { texto, tipo: "info", ...aviso };
   } catch {
     return responder(pergunta, ctx);
   }
