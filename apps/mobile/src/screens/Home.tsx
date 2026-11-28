@@ -5,8 +5,8 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
-import { progressoCiclo, saudacao, textoAnalise, type AnaliseSemana, type PeriodoSaldo } from "@solis/core";
-import { atualizarMemoriaSolis, gerarRelatorioSemana, lerCredenciaisPluggy, lerPerfil, lerPrivacidade, lerUltimoRelatorio, montarHome, montarPainel, salvarPrivacidade, sincronizarPluggy, ultimaSyncPluggy } from "@solis/dados";
+import { progressoCiclo, saudacao, textoAnalise, type AnaliseSemana, type Notificacao, type PeriodoSaldo } from "@solis/core";
+import { atualizarMemoriaSolis, gerarRelatorioSemana, lerCredenciaisPluggy, lerPerfil, lerPrivacidade, lerUltimoRelatorio, marcarNotificacoesVistas, montarHome, montarNotificacoes, montarPainel, salvarPrivacidade, sincronizarPluggy, ultimaSyncPluggy } from "@solis/dados";
 import type { Painel, PrevisaoHome, ResumoHome, TipoConta } from "@solis/dados";
 import type { RootStackParams } from "../navigation";
 import { SafeScreen } from "../components/SafeScreen";
@@ -15,6 +15,7 @@ import { Icone, type NomeIcone } from "../components/Icone";
 import { Tocavel } from "../components/Tocavel";
 import { NavIcone, type NomeNav } from "../components/NavIcone";
 import { PopOut, medir, type Origem } from "../components/PopOut";
+import { NotificacoesPopOut } from "../components/NotificacoesPopOut";
 import { ConteudoCartao, ConteudoCofrinhos, ConteudoConta } from "../components/PainelFontes";
 import { PassosAtualizacao, type Passo } from "../components/PassosAtualizacao";
 import { ReciboAnalise, type ReciboRef } from "../components/ReciboAnalise";
@@ -24,6 +25,7 @@ import { AnelProgresso } from "../components/AnelProgresso";
 import { useNumeroRolando } from "../components/useNumeroRolando";
 import { useBanco } from "../contexto/BancoContext";
 import { auxiliares, tipo, useTema } from "../theme";
+import { useOculto } from "../contexto/OcultoContext";
 import { formatarDinheiro } from "../utils/dinheiro";
 import { WalletCardDeck, larguraDeck } from "../onboarding/WalletCardDeck";
 import type { Variante, WalletCardProps } from "../onboarding/WalletCard";
@@ -75,7 +77,6 @@ export function Home() {
   const banco = useBanco();
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const reduzir = useReducedMotion();
-  const [toquePerfil, setToquePerfil] = useState(0);
   // shortcut: o toque espera ~0,4 s antes de navegar, para a animação do ícone aparecer.
   const [toques, setToques] = useState<Record<string, number>>({});
   const tocar = (k: string) => setToques((t) => ({ ...t, [k]: (t[k] ?? 0) + 1 }));
@@ -83,7 +84,7 @@ export function Home() {
 
   const [dados, setDados] = useState<ResumoHome | null>(null);
   const [nome, setNome] = useState({ completo: "", apelido: "" });
-  const [oculto, setOculto] = useState(false);
+  const { oculto, setOculto } = useOculto();
   const [periodo, setPeriodo] = useState<PeriodoSaldo>("1M");
   const [contaIdx, setContaIdx] = useState(0);
   const [dicaFechada, setDicaFechada] = useState(false);
@@ -134,6 +135,8 @@ export function Home() {
   const [painel, setPainel] = useState<Painel | null>(null);
   const [pop, setPop] = useState<Pop | null>(null);
   const [popAberto, setPopAberto] = useState(false);
+  const [notifs, setNotifs] = useState<{ lista: Notificacao[]; naoVistas: number; em: Date }>({ lista: [], naoVistas: 0, em: new Date() });
+  const [notifAberto, setNotifAberto] = useState(false);
   const [origem, setOrigem] = useState<Origem | null>(null);
   const alvos = useRef<Record<string, Medivel | null>>({});
   const marcar = (k: string) => (r: unknown) => { alvos.current[k] = r as Medivel | null; };
@@ -146,6 +149,23 @@ export function Home() {
   const { height } = useWindowDimensions();
 
   useFocusEffect(useCallback(() => { montarPainel(banco).then(setPainel).catch(() => {}); }, [banco]));
+  useFocusEffect(useCallback(() => {
+    const em = new Date();
+    montarNotificacoes(banco, em).then((n) => setNotifs({ ...n, em })).catch(() => {});
+  }, [banco]));
+
+  async function abrirNotificacoes() {
+    setOrigem(await medir(alvos.current.sino ?? null));
+    setNotifAberto(true);
+    setNotifs((n) => ({ ...n, naoVistas: 0 }));
+    marcarNotificacoesVistas(banco).catch(() => {});
+  }
+  function abrirNotificacao(n: Notificacao) {
+    setNotifAberto(false);
+    if (n.destino === "Metas") setTimeout(() => irAba("Metas"), 300);
+    else if (n.destino === "ConexaoBancaria") setTimeout(() => nav.navigate("ConexaoBancaria"), 300);
+    else if (n.destino === "Lancamentos") setTimeout(() => nav.navigate("Lancamentos"), 300);
+  }
 
   async function abrir(k: string, p: Pop) {
     setOrigem(await medir(alvos.current[k] ?? null));
@@ -253,10 +273,10 @@ export function Home() {
 
         {/* Cabeçalho: pílula do perfil e botões redondos */}
         <Animated.View key={`0-${entrada}`} entering={entra(0)} style={[s.linha, s.px]}>
-          <Tocavel onPress={() => { setToquePerfil((n) => n + 1); setTimeout(() => irAba("Mais"), 420); }} style={s.perfil} accessibilityRole="button"
+          <Tocavel onPress={() => { irAba("Perfil"); }} style={s.perfil} accessibilityRole="button"
             accessibilityLabel={`Perfil de ${apelido}. ${saudacao(new Date().getHours()).replace("!", "")}`}>
             <View style={[s.avatar, { backgroundColor: c.primario }]}>
-              <NavIcone nome="person" cor={c.sobrePrimario} tamanho={26} play={toquePerfil} />
+              <NavIcone nome="person" cor={c.sobrePrimario} tamanho={26} play={0} />
             </View>
             <View style={{ marginLeft: 10, flexShrink: 1 }}>
               <Text style={{ ...tipo.corpo(11), lineHeight: 14, color: c.textoSuave }}>{saudacao(new Date().getHours()).replace("!", ",")}</Text>
@@ -268,6 +288,11 @@ export function Home() {
             accessibilityRole="switch" accessibilityState={{ checked: oculto }} accessibilityLabel={oculto ? "Mostrar valores" : "Esconder valores"}>
             <NavIcone nome="eye" riscado={oculto} tamanho={18} cor={c.texto} play={toques.olho ?? 0} />
           </Tocavel>
+          <View ref={marcar("sino")} collapsable={false}><Tocavel onPress={abrirNotificacoes} style={[s.redondo, { backgroundColor: c.superficie, borderColor: c.borda }]} accessibilityRole="button"
+            accessibilityLabel={notifs.naoVistas ? `Notificações, ${notifs.naoVistas} novas` : "Notificações"}>
+            <Icone nome="bell" tamanho={18} cor={c.texto} />
+            {notifs.naoVistas > 0 && <View style={[s.bolinha, { backgroundColor: c.primario, borderColor: c.superficie }]} />}
+          </Tocavel></View>
           <Tocavel onPress={() => { tocar("busca"); setTimeout(() => nav.navigate("Lancamentos", { focarBusca: Date.now() }), 380); }}
             style={[s.redondo, { backgroundColor: c.superficie, borderColor: c.borda, marginLeft: 8 }]} accessibilityRole="button" accessibilityLabel="Buscar lançamentos">
             <NavIcone nome="search" tamanho={18} cor={c.texto} play={toques.busca ?? 0} />
@@ -517,6 +542,7 @@ export function Home() {
           ))}
         </Animated.View>
       </ScrollView>
+      <NotificacoesPopOut aberto={notifAberto} origem={origem} lista={notifs.lista} agora={notifs.em} oculto={oculto} aoFechar={() => setNotifAberto(false)} aoAbrir={abrirNotificacao} />
       <PopOut aberto={popAberto} origem={origem} aoFechar={fechar} semRolagem={pop?.tipo === "analise"}
         titulo={pop?.tipo === "atualizar" ? "Atualização" : pop?.tipo === "analise" ? "Análise da semana" : pop?.tipo === "exportar" ? "Exportar relatório" : pop?.tipo === "conta" ? "Lançamentos da conta" : "Últimas 24 horas"}
         rodape={
@@ -575,11 +601,14 @@ function BilhetePrevisao({ p, oculto, c, aoRegistrar }: { p: PrevisaoHome; ocult
   const mes = MESES_CURTOS[Number(p.dataPrevista.slice(5, 7)) - 1] ?? "";
   const atrasado = p.diasAte < 0;
   const urgente = !atrasado && p.diasAte <= 3;
-  const corTempo = atrasado ? c.erro : urgente ? c.primario : c.textoSuave;
-  const bgCoto = atrasado ? `${c.erro}22` : urgente ? c.primarioSuave : c.superficie;
-  const bordaCoto = atrasado ? c.erro : urgente ? c.primario : c.borda;
-  const bgOK = atrasado || urgente ? bordaCoto : "transparent";
-  const corOK = atrasado || urgente ? c.sobrePrimario : c.textoSuave;
+  // coto sempre na cor de destaque: suave no normal, sólido quando perto de vencer, vermelho quando atrasado
+  const forte = atrasado || urgente;
+  const corBase = atrasado ? c.erro : c.primario;
+  const corTempo = forte ? c.sobrePrimario : c.primario;
+  const bgCoto = forte ? corBase : `${c.primario}1C`;
+  const bordaCoto = forte ? corBase : `${c.primario}40`;
+  const bgOK = forte ? `${c.sobrePrimario}33` : `${c.primario}26`;
+  const corOK = corTempo;
 
   return (
     <Tocavel onPress={aoRegistrar} style={{ width: 224 }} accessible accessibilityRole="button"
@@ -604,7 +633,7 @@ function BilhetePrevisao({ p, oculto, c, aoRegistrar }: { p: PrevisaoHome; ocult
         {/* Perfuração pontilhada */}
         <View style={s.bilPerf}>
           {Array.from({ length: 7 }).map((_, i) => (
-            <View key={i} style={[s.bilFuro, { backgroundColor: c.borda }]} />
+            <View key={i} style={[s.bilFuro, { backgroundColor: `${c.primario}55` }]} />
           ))}
         </View>
         {/* Coto: data + botão de registrar */}
@@ -613,7 +642,7 @@ function BilhetePrevisao({ p, oculto, c, aoRegistrar }: { p: PrevisaoHome; ocult
             <Text style={{ ...tipo.valor(26, false), color: corTempo, lineHeight: 30 }}>{dia}</Text>
             <Text style={{ ...tipo.corpo(11, "semibold"), color: corTempo, letterSpacing: 0.5 }}>{mes}</Text>
           </View>
-          <View style={[s.bilOK, { backgroundColor: bgOK, borderColor: bordaCoto }]}>
+          <View style={[s.bilOK, { backgroundColor: bgOK, borderColor: "transparent" }]}>
             <Icone nome={atrasado || urgente ? "check" : "arrow-up-right"} tamanho={12} cor={corOK} />
           </View>
         </View>
@@ -650,7 +679,8 @@ const s = StyleSheet.create({
   brilhoTopo: { position: "absolute", top: 0, left: 0, right: 0, height: 260 },
   perfil: { flexDirection: "row", alignItems: "center", minHeight: 48, maxWidth: "62%" },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
-  redondo: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  redondo: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center", marginLeft: 8 },
+  bolinha: { position: "absolute", top: 9, right: 10, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
   pilulaInfo: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", borderWidth: 1, borderRadius: 50, paddingHorizontal: 12, paddingVertical: 6, marginTop: 10 },
   mini: { flex: 1, borderRadius: 16, padding: 12 },
   miniIcone: { width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
