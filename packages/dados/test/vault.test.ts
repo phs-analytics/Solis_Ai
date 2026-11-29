@@ -29,7 +29,8 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import * as SQLite from "expo-sqlite";
-import { abrirBanco, fecharBanco, trocarSenha } from "../src/vault.js";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { abrirBanco, estadoTrocaSenha, fecharBanco, trocarSenha } from "../src/vault.js";
 
 describe("vault", () => {
   beforeEach(() => {
@@ -113,6 +114,40 @@ describe("vault", () => {
       await trocarSenha("Antiga#2026abc", "Nova'Senha2027x");
       expect(rekeys).toEqual(["Nova''Senha2027x"]);
       await fecharBanco();
+    });
+
+    describe("erros na senha atual", () => {
+      let store: Map<string, string>;
+      beforeEach(() => {
+        store = new Map();
+        vi.mocked(AsyncStorage.getItem).mockImplementation(async (k: string) => store.get(k) ?? null);
+        vi.mocked(AsyncStorage.setItem).mockImplementation(async (k: string, v: string) => { store.set(k, v); });
+        vi.mocked(AsyncStorage.removeItem).mockImplementation(async (k: string) => { store.delete(k); });
+      });
+
+      it("5 erros seguidos bloqueiam a troca, mesmo com a senha certa, e não recifram nada", async () => {
+        const real = { v: "Antiga#2026abc" }, rekeys: string[] = [];
+        bancoFalso(real, rekeys);
+        await abrirBanco("Antiga#2026abc");
+        for (let i = 1; i <= 5; i++) {
+          await expect(trocarSenha("errada", "Nova!Senha2027x")).rejects.toThrow("não confere");
+        }
+        expect((await estadoTrocaSenha()).erros).toBe(5);
+        await expect(trocarSenha("Antiga#2026abc", "Nova!Senha2027x")).rejects.toThrow("Tente de novo em 1 min");
+        expect(rekeys).toEqual([]);
+        expect(real.v).toBe("Antiga#2026abc");
+        await fecharBanco();
+      });
+
+      it("uma senha certa zera os erros anteriores", async () => {
+        const real = { v: "Antiga#2026abc" }, rekeys: string[] = [];
+        bancoFalso(real, rekeys);
+        await abrirBanco("Antiga#2026abc");
+        await expect(trocarSenha("errada", "Nova!Senha2027x")).rejects.toThrow("não confere");
+        await trocarSenha("Antiga#2026abc", "Nova!Senha2027x");
+        expect((await estadoTrocaSenha()).erros).toBe(0);
+        await fecharBanco();
+      });
     });
   });
 });

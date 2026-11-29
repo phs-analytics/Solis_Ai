@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Alert, ScrollView, Switch, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { avaliarSenha } from "@solis/core";
-import { biometriaAtiva, definirBiometria, lerPerfil, trocarSenha } from "@solis/dados";
+import { biometriaAtiva, definirBiometria, estadoTrocaSenha, lerPerfil, trocarSenha, type EstadoTroca } from "@solis/dados";
 import { Texto as Text } from "../../components/Texto";
 import { SafeScreen } from "../../components/SafeScreen";
 import { Icone } from "../../components/Icone";
@@ -24,10 +24,12 @@ export function SegurancaCofre() {
   const [trocando, setTrocando] = useState(false);
   const [erro, setErro] = useState("");
   const [ok, setOk] = useState(false);
+  const [estadoTroca, setEstadoTroca] = useState<EstadoTroca>({ erros: 0, bloqueadoAte: 0 });
 
   useEffect(() => {
     Promise.all([LocalAuthentication.hasHardwareAsync(), LocalAuthentication.isEnrolledAsync()]).then(([h, e]) => setAparelhoTem(h && e)).catch(() => {});
     biometriaAtiva().then(setBio).catch(() => {});
+    estadoTrocaSenha().then(setEstadoTroca).catch(() => {});
     lerPerfil(banco).then((p) => {
       if (!p) return;
       setPessoais([p.nomeCompleto, p.apelido, p.nascimento.slice(0, 4), ...p.nomeCompleto.split(" ")].filter(Boolean));
@@ -57,12 +59,18 @@ export function SegurancaCofre() {
   async function trocar() {
     setTrocando(true); setErro(""); setOk(false);
     try {
+      // Do 5º erro seguido, cada nova tentativa pede digital ou rosto (quando o aparelho tem).
+      if (estadoTroca.erros >= 5 && aparelhoTem) {
+        const r = await LocalAuthentication.authenticateAsync({ promptMessage: "Confirme para tentar trocar a senha", disableDeviceFallback: true });
+        if (!r.success) { setErro("Confirme com a digital ou o rosto para tentar de novo."); return; }
+      }
       await trocarSenha(atual, nova);
       setAtual(""); setNova(""); setConf(""); setOk(true);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não deu para trocar a senha.");
     } finally {
       setTrocando(false);
+      estadoTrocaSenha().then(setEstadoTroca).catch(() => {});
     }
   }
 

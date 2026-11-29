@@ -72,11 +72,22 @@ export async function senhaConfere(senha: string): Promise<boolean> {
 
 /**
  * Troca a senha do cofre: confere a atual, recifra o banco aberto (PRAGMA rekey) e confere a nova.
- * Se a nova não abrir o banco, volta para a atual e lança erro. Não conta como tentativa errada de desbloqueio.
+ * Se a nova não abrir o banco, volta para a atual e lança erro.
+ * Erros de senha atual têm contagem própria (não apagam o banco como o desbloqueio): 5 seguidos pedem espera que dobra a cada erro.
  * shortcut: backups .solis antigos continuam com a senha antiga; a tela avisa para exportar de novo.
  */
 export async function trocarSenha(atual: string, nova: string): Promise<void> {
-  if (!(await senhaConfere(atual))) throw new Error("A senha atual não confere.");
+  const estado = await estadoTrocaSenha();
+  const agora = Date.now();
+  if (estado.bloqueadoAte > agora) {
+    const min = Math.ceil((estado.bloqueadoAte - agora) / 60_000);
+    throw new Error(`Muitas tentativas erradas. Tente de novo em ${min} min.`);
+  }
+  if (!(await senhaConfere(atual))) {
+    const { erros } = await registrarErroTroca();
+    throw new Error(`A senha atual não confere. Erros seguidos: ${erros}.`);
+  }
+  await zerarErrosTroca();
   const banco = bancoCorrente();
   const aspas = (s: string) => s.replace(/'/g, "''");
   await banco.execAsync(`PRAGMA rekey = '${aspas(nova)}'`);
@@ -114,6 +125,38 @@ export async function registrarTentativaErrada(): Promise<number> {
 
 export async function resetarTentativas(): Promise<void> {
   await AsyncStorage.removeItem(CHAVE_TENTATIVAS);
+}
+
+// ── Erros na troca de senha (não apaga nada; a tela exige digital ou rosto a partir do 5º erro) ──
+const MAX_ERROS_TROCA = 5;
+const CHAVE_TROCA = "tentativas_troca_senha";
+const ESPERA_BASE_MS = 60_000;
+const ESPERA_MAX_MS = 24 * 60 * 60_000;
+
+export type EstadoTroca = { erros: number; bloqueadoAte: number };
+
+export async function estadoTrocaSenha(): Promise<EstadoTroca> {
+  try {
+    const bruto = await AsyncStorage.getItem(CHAVE_TROCA);
+    if (!bruto) return { erros: 0, bloqueadoAte: 0 };
+    const e = JSON.parse(bruto) as Partial<EstadoTroca>;
+    return { erros: Number(e.erros) || 0, bloqueadoAte: Number(e.bloqueadoAte) || 0 };
+  } catch {
+    return { erros: 0, bloqueadoAte: 0 };
+  }
+}
+
+/** Do 5º erro em diante a espera dobra: 1, 2, 4... minutos (máximo de 24 h). */
+async function registrarErroTroca(): Promise<EstadoTroca> {
+  const novos = (await estadoTrocaSenha()).erros + 1;
+  const espera = novos < MAX_ERROS_TROCA ? 0 : Math.min(ESPERA_BASE_MS * 2 ** (novos - MAX_ERROS_TROCA), ESPERA_MAX_MS);
+  const estado = { erros: novos, bloqueadoAte: espera ? Date.now() + espera : 0 };
+  await AsyncStorage.setItem(CHAVE_TROCA, JSON.stringify(estado));
+  return estado;
+}
+
+async function zerarErrosTroca(): Promise<void> {
+  await AsyncStorage.removeItem(CHAVE_TROCA);
 }
 
 /** Retorna true e apaga o banco se o limite de tentativas foi atingido. */
