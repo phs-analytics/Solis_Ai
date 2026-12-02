@@ -17,6 +17,7 @@ import {
   lerChaveBrapi, salvarChaveBrapi,
 } from "@solis/dados";
 import { lerCredenciaisPluggy } from "@solis/dados";
+import { ConectarApisPopOut } from "../../components/ConectarApisPopOut";
 
 function SecaoTitulo({ titulo }: { titulo: string }) {
   const c = useTema().cores;
@@ -42,6 +43,7 @@ export function ApisVinculadas() {
   const [chaveBrapi, setChaveBrapi] = useState("");
   const [chaveSalva, setChaveSalva] = useState(false);
   const [pluggyConectado, setPluggyConectado] = useState(false);
+  const [apisAberto, setApisAberto] = useState(false);
 
   useEffect(() => {
     lerConsentimentoCotacoes().then(setCotacoesOnline).catch(() => {});
@@ -76,7 +78,8 @@ export function ApisVinculadas() {
         {/* Pluggy */}
         <SecaoTitulo titulo="CONEXÃO BANCÁRIA" />
         <CardItem primeiro ultimo>
-          <Pressable onPress={() => nav.navigate("ConexaoBancaria")} style={ci.row} accessibilityRole="button">
+          {/* Sem conexão: o mesmo pop-out do cadastro. Conectado: a tela de buscar agora e desconectar. */}
+          <Pressable onPress={() => (pluggyConectado ? nav.navigate("ConexaoBancaria") : setApisAberto(true))} style={ci.row} accessibilityRole="button">
             <View style={[ci.iconeBox, { backgroundColor: pluggyConectado ? primario + "20" : c.fundo }]}>
               <Icone nome="bank" tamanho={18} cor={pluggyConectado ? primario : c.textoSuave} />
             </View>
@@ -140,6 +143,8 @@ export function ApisVinculadas() {
           </View>
         </CardItem>
       </ScrollView>
+      <ConectarApisPopOut aberto={apisAberto} aoFechar={() => setApisAberto(false)}
+        aoSalvo={(resumo) => { setApisAberto(false); lerCredenciaisPluggy().then((cr) => setPluggyConectado(!!cr)).catch(() => {}); lerChaveBrapi().then((k) => setChaveSalva(!!k)).catch(() => {}); Alert.alert("Conectado", resumo); }} />
     </SafeScreen>
   );
 }

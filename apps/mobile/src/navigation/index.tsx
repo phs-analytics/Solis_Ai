@@ -11,6 +11,7 @@ import type { Banco } from "@solis/dados";
 import { auxiliares, aplicarPreferenciaTema, useTema } from "../theme";
 import { AcoesAppProvider } from "../contexto/AcoesApp";
 import { EscalaFonteProvider } from "../contexto/EscalaFonte";
+import { ConectarApisPopOut } from "../components/ConectarApisPopOut";
 import { liberarModelo } from "../ia/llm";
 import { FAMILIA } from "../theme/fontes";
 import { NavIcone, type NomeNav } from "../components/NavIcone";
@@ -187,6 +188,9 @@ export function AppNavigator() {
   // Fechado por tempo fora do app: volta direto para a senha, sem passar pela boas-vindas.
   const [travado, setTravado] = useState(false);
   const abrir = useCallback((b: Banco) => { setTravado(false); setBanco(b); }, []);
+  // Fim do cadastro: oferece conectar o Meu Pluggy e a brapi (pop-out da prévia "Solis Início").
+  const [apisAberto, setApisAberto] = useState(false);
+  const concluirCadastro = useCallback((b: Banco) => { abrir(b); setApisAberto(true); }, [abrir]);
   // Sobe a cada "apagar tudo": refaz os provedores e a navegação do zero, sem sobrar cor, idioma ou tela da pessoa anterior.
   const [geracao, setGeracao] = useState(0);
   const apagouTudo = useCallback(() => {
@@ -266,7 +270,7 @@ export function AppNavigator() {
                   ) : route.params?.entrar ? (
                     <RestaurarBackup aoAbrir={setBanco} />
                   ) : (
-                    <Onboarding aoConcluir={setBanco} />
+                    <Onboarding aoConcluir={concluirCadastro} />
                   )
                 }
               </Stack.Screen>
@@ -274,6 +278,7 @@ export function AppNavigator() {
           )}
         </Stack.Navigator>
       </NavigationContainer>
+      {banco && <ConectarApisPopOut aberto={apisAberto} cadastro aoFechar={() => setApisAberto(false)} aoSalvo={() => setApisAberto(false)} />}
     </BancoProvider>
     </OcultoProvider>
     </EscalaFonteProvider>

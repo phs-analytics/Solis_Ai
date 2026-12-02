@@ -304,18 +304,14 @@ export function Home() {
             </View>
           </Tocavel>
           </View>
-          <Tocavel onPress={() => { tocar("olho"); alternarPrivacidade(); }} style={[s.redondo, { backgroundColor: c.superficie, borderColor: c.borda }]}
-            accessibilityRole="switch" accessibilityState={{ checked: oculto }} accessibilityLabel={oculto ? "Mostrar valores" : "Esconder valores"}>
-            <NavIcone nome="eye" riscado={oculto} tamanho={18} cor={c.texto} play={toques.olho ?? 0} />
-          </Tocavel>
           <View ref={marcar("sino")} collapsable={false}><Tocavel onPress={abrirNotificacoes} style={[s.redondo, { backgroundColor: c.superficie, borderColor: c.borda }]} accessibilityRole="button"
             accessibilityLabel={notifs.naoVistas ? `Notificações, ${notifs.naoVistas} novas` : "Notificações"}>
             <Icone nome="bell" tamanho={18} cor={c.texto} />
             {notifs.naoVistas > 0 && <View style={[s.bolinha, { backgroundColor: c.primario, borderColor: c.superficie }]} />}
           </Tocavel></View>
-          <Tocavel onPress={() => { tocar("busca"); setTimeout(() => nav.navigate("Lancamentos", { focarBusca: Date.now() }), 380); }}
-            style={[s.redondo, { backgroundColor: c.superficie, borderColor: c.borda, marginLeft: 8 }]} accessibilityRole="button" accessibilityLabel="Buscar lançamentos">
-            <NavIcone nome="search" tamanho={18} cor={c.texto} play={toques.busca ?? 0} />
+          <Tocavel onPress={() => { tocar("olho"); alternarPrivacidade(); }} style={[s.redondo, { backgroundColor: c.superficie, borderColor: c.borda }]}
+            accessibilityRole="switch" accessibilityState={{ checked: oculto }} accessibilityLabel={oculto ? "Mostrar valores" : "Esconder valores"}>
+            <NavIcone nome="eye" riscado={oculto} tamanho={18} cor={c.texto} play={toques.olho ?? 0} />
           </Tocavel>
         </Animated.View>
 
