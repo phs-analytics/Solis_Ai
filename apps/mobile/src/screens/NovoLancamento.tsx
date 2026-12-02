@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { StyleSheet, View, Pressable, ScrollView, Switch, Alert } from "react-native";
+import { StyleSheet, View, Pressable, ScrollView, Switch, Alert, ToastAndroid } from "react-native";
 import { Texto as Text, Entrada as TextInput } from "../components/Texto";
 import { SafeScreen } from "../components/SafeScreen";
 import { useTema } from "../theme";
 import { useBanco } from "../contexto/BancoContext";
-import { criarLancamento, listarContas, listarCategorias, garantirCategoriasPadrao, hojeLocal } from "@solis/dados";
-import type { Conta, Categoria, TipoLancamento } from "@solis/dados";
+import { aprenderCategoria, atualizarLancamento, buscarLancamento, criarLancamento, criarTransferencia, excluirLancamento, listarContas, listarCategorias, garantirCategoriasPadrao, hojeLocal } from "@solis/dados";
+import type { Conta, Categoria, Lancamento, TipoLancamento } from "@solis/dados";
 import { parseDinheiro } from "../utils/dinheiro";
 import type { RootStackParams } from "../navigation";
 
@@ -27,6 +27,49 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
   const [contas, setContas] = useState<Conta[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [salvando, setSalvando] = useState(false);
+  // Edição: o lançamento como está no banco. Do Meu Pluggy só muda categoria e descrição; transferência não troca de tipo nem de conta.
+  const [original, setOriginal] = useState<Lancamento | null>(null);
+  const editando = !!inicial?.id;
+  const doBanco = !!original?.externoId;
+  const travaTipo = editando && (doBanco || !!original?.parId || original?.tipo === "transferencia");
+
+  useEffect(() => {
+    if (!inicial?.id) return;
+    buscarLancamento(banco, inicial.id).then((l) => {
+      if (!l) return;
+      setOriginal(l);
+      setTipo(l.tipo);
+      setValor((Math.abs(l.valorCentavos) / 100).toFixed(2).replace(".", ","));
+      setDescricao(l.descricao);
+      setData(l.data);
+      setContaId(l.contaId);
+      setCategoriaId(l.categoriaId);
+    }).catch(() => Alert.alert("Não deu para abrir", "Tente de novo."));
+  }, [banco, inicial?.id]);
+
+  async function salvarEdicao(centavos: number) {
+    if (!original) return;
+    const sinal = original.parId ? Math.sign(original.valorCentavos) : tipo === "despesa" ? -1 : 1;
+    await atualizarLancamento(banco, original.id, doBanco
+      ? { descricao, categoriaId }
+      : { descricao, categoriaId, data, tipo, valorCentavos: sinal * Math.abs(centavos) });
+    if (categoriaId && categoriaId !== original.categoriaId) {
+      const n = await aprenderCategoria(banco, descricao || original.descricao, categoriaId);
+      if (n > 0) ToastAndroid.show(`Categoria aplicada também em ${n} ${n === 1 ? "lançamento parecido" : "lançamentos parecidos"}.`, ToastAndroid.LONG);
+    }
+  }
+
+  function excluir() {
+    if (!original) return;
+    const par = original.parId ? " As duas pontas da transferência saem juntas." : "";
+    Alert.alert("Excluir lançamento?", `Isso não tem volta.${par}`, [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Excluir", style: "destructive", onPress: () => {
+        excluirLancamento(banco, original.id).then(() => onSalvo?.())
+          .catch((e) => Alert.alert("Não deu para excluir", e instanceof Error ? e.message : "Tente de novo."));
+      } },
+    ]);
+  }
 
   useEffect(() => {
     (async () => {
@@ -44,6 +87,18 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
       Alert.alert("Valor inválido", "Digite um valor maior que zero.");
       return;
     }
+    if (editando) {
+      setSalvando(true);
+      try {
+        await salvarEdicao(centavos);
+        onSalvo?.();
+      } catch (e) {
+        Alert.alert("Não deu para salvar", e instanceof Error ? e.message : "Tente de novo.");
+      } finally {
+        setSalvando(false);
+      }
+      return;
+    }
     if (!contaId) {
       Alert.alert("Conta", "Selecione uma conta.");
       return;
@@ -58,9 +113,10 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
       if (destino) {
         // Transferência: sai de uma conta e entra na outra, então o saldo total não muda.
         const origem = contas.find((ct) => ct.id === contaId)!;
-        await banco.withTransactionAsync(async () => {
-          await criarLancamento(banco, { contaId, valorCentavos: -Math.abs(centavos), descricao: descricao || `Para ${destino.nome}`, categoriaId, data, tipo, recorrente: false });
-          await criarLancamento(banco, { contaId: destino.id, valorCentavos: Math.abs(centavos), descricao: descricao || `De ${origem.nome}`, categoriaId, data, tipo, recorrente: false });
+        await criarTransferencia(banco, {
+          de: { contaId, descricao: descricao || `Para ${destino.nome}` },
+          para: { contaId: destino.id, descricao: descricao || `De ${origem.nome}` },
+          centavos, data, categoriaId,
         });
       } else {
         const valorFinal = tipo === "despesa" ? -Math.abs(centavos) : Math.abs(centavos);
@@ -80,12 +136,17 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
     { label: "Despesa", valor: "despesa" },
     { label: "Receita", valor: "receita" },
     { label: "Transferência", valor: "transferencia" },
-  ];
+  ].filter((t) => !editando || t.valor !== "transferencia" || tipo === "transferencia") as { label: string; valor: Tipo }[];
 
   return (
     <SafeScreen>
       <ScrollView contentContainerStyle={[s.scroll, { paddingHorizontal: tema.spacing.lg }]}>
-        <Text style={[tema.font.titulo, { color: c.texto, marginBottom: 20 }]}>Novo lançamento</Text>
+        <Text style={[tema.font.titulo, { color: c.texto, marginBottom: doBanco ? 8 : 20 }]}>{editando ? "Editar lançamento" : "Novo lançamento"}</Text>
+        {doBanco && (
+          <Text style={{ color: c.textoSuave, fontSize: 13, marginBottom: 12 }}>
+            Veio do seu banco pelo Meu Pluggy: dá para mudar a categoria e a descrição. Valor, data e conta seguem o banco.
+          </Text>
+        )}
 
         {/* Tipo */}
         <Text style={[s.rotulo, { color: c.textoSuave }]}>Tipo</Text>
@@ -93,8 +154,8 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
           {TIPOS.map((t) => (
             <Pressable key={t.valor}
               style={[s.chip, { borderColor: c.borda, backgroundColor: tipo === t.valor ? c.primario : c.superficie }]}
-              onPress={() => setTipo(t.valor)}
-              accessibilityRole="radio" accessibilityState={{ checked: tipo === t.valor }}>
+              onPress={() => setTipo(t.valor)} disabled={travaTipo}
+              accessibilityRole="radio" accessibilityState={{ checked: tipo === t.valor, disabled: travaTipo }}>
               <Text style={{ color: tipo === t.valor ? c.sobrePrimario : c.textoSuave, fontWeight: "600", fontSize: 13 }}>
                 {t.label}
               </Text>
@@ -111,6 +172,7 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
           keyboardType="decimal-pad"
           value={valor}
           onChangeText={setValor}
+          editable={!doBanco}
           accessibilityLabel="Valor do lançamento"
         />
 
@@ -133,6 +195,7 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
           placeholderTextColor={c.textoSuave}
           value={data}
           onChangeText={setData}
+          editable={!doBanco}
           accessibilityLabel="Data do lançamento"
         />
 
@@ -142,8 +205,8 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
           {contas.map((ct) => (
             <Pressable key={ct.id}
               style={[s.chip, { borderColor: c.borda, backgroundColor: contaId === ct.id ? c.primario : c.superficie }]}
-              onPress={() => setContaId(ct.id)}
-              accessibilityRole="radio" accessibilityState={{ checked: contaId === ct.id }}>
+              onPress={() => setContaId(ct.id)} disabled={editando}
+              accessibilityRole="radio" accessibilityState={{ checked: contaId === ct.id, disabled: editando }}>
               <Text style={{ color: contaId === ct.id ? c.sobrePrimario : c.textoSuave, fontWeight: "600", fontSize: 13 }}>
                 {ct.nome}
               </Text>
@@ -151,7 +214,7 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
           ))}
         </View>
 
-        {tipo === "transferencia" && (
+        {tipo === "transferencia" && !editando && (
           <>
             <Text style={[s.rotulo, { color: c.textoSuave }]}>Para a conta</Text>
             {contas.length < 2 ? (
@@ -200,6 +263,12 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
             {salvando ? "Salvando…" : "Salvar"}
           </Text>
         </Pressable>
+        {editando && original && !doBanco && (
+          <Pressable style={[s.botao, { borderWidth: 1, borderColor: c.erro, marginTop: 12 }]} onPress={excluir} disabled={salvando}
+            accessibilityRole="button" accessibilityLabel="Excluir lançamento">
+            <Text style={{ color: c.erro, fontWeight: "700", fontSize: 16 }}>Excluir</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </SafeScreen>
   );

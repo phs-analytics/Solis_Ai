@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, RefreshControl, ScrollView, Share, StyleSheet, ToastAndroid, View, useWindowDimensions } from "react-native";
+import { Alert, Linking, RefreshControl, ScrollView, Share, StyleSheet, ToastAndroid, View, useWindowDimensions } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { progressoCiclo, saudacao, textoAnalise, type AnaliseSemana, type Notificacao, type PeriodoSaldo } from "@solis/core";
-import { atualizarMemoriaSolis, gerarRelatorioSemana, lerCredenciaisPluggy, lerPerfil, lerPrivacidade, lerUltimoRelatorio, marcarNotificacoesVistas, montarHome, montarNotificacoes, montarPainel, salvarPrivacidade, sincronizarPluggy, ultimaSyncPluggy } from "@solis/dados";
+import { arquivarConta, atualizarMemoriaSolis, gerarRelatorioSemana, lerCredenciaisPluggy, lerPerfil, lerPrivacidade, lerUltimoRelatorio, marcarNotificacoesVistas, montarHome, montarNotificacoes, montarPainel, salvarPrivacidade, sincronizarPluggy, ultimaSyncPluggy } from "@solis/dados";
 import type { Painel, PrevisaoHome, ResumoHome, TipoConta } from "@solis/dados";
 import type { RootStackParams, TabParams } from "../navigation";
 import { SafeScreen } from "../components/SafeScreen";
@@ -134,6 +134,16 @@ export function Home() {
   // ── Pop-outs: contas, cofrinhos, cartões e as ações rápidas ──
   const [painel, setPainel] = useState<Painel | null>(null);
   const [pop, setPop] = useState<Pop | null>(null);
+  function pedirArquivar(id: string) {
+    Alert.alert("Arquivar esta conta?", "Ela sai da Início e do saldo total. Os lançamentos continuam na lista de lançamentos.", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Arquivar", style: "destructive", onPress: () => {
+        arquivarConta(banco, id)
+          .then(async () => { setPop(null); setPainel(await montarPainel(banco)); await carregar(); })
+          .catch(() => Alert.alert("Não deu para arquivar", "Tente de novo."));
+      } },
+    ]);
+  }
   const [popAberto, setPopAberto] = useState(false);
   const [notifs, setNotifs] = useState<{ lista: Notificacao[]; naoVistas: number; em: Date }>({ lista: [], naoVistas: 0, em: new Date() });
   const [notifAberto, setNotifAberto] = useState(false);
@@ -561,7 +571,7 @@ export function Home() {
           : pop?.tipo === "cofrinho" ? { texto: "Ver metas", acao: () => { fechar(); setTimeout(() => irAba("Metas"), 300); } }
           : { texto: "Fechar", acao: fechar }
         }>
-        {pop?.tipo === "conta" && painel?.contas.find((x) => x.id === pop.id) && <ConteudoConta conta={painel.contas.find((x) => x.id === pop.id)!} oculto={oculto} />}
+        {pop?.tipo === "conta" && painel?.contas.find((x) => x.id === pop.id) && <ConteudoConta conta={painel.contas.find((x) => x.id === pop.id)!} oculto={oculto} aoArquivar={() => pedirArquivar(pop.id)} />}
         {pop?.tipo === "cofrinho" && painel?.cofrinhos && <ConteudoCofrinhos cof={painel.cofrinhos} oculto={oculto} />}
         {pop?.tipo === "cartao" && painel?.cartoes.find((x) => x.id === pop.id) && <ConteudoCartao cartao={painel.cartoes.find((x) => x.id === pop.id)!} oculto={oculto} titular={nome.completo || nome.apelido || "Você"} />}
         {pop?.tipo === "atualizar" && upd && (

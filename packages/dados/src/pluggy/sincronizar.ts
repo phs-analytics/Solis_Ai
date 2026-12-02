@@ -1,10 +1,11 @@
 import {
   autenticarPluggy, listarContasPluggy, listarTransacoesPluggy, centavosTransacao, centavosSaldo,
-  listarInvestimentosPluggy, nomeBancoPluggy, tipoAtivoPluggy,
+  listarInvestimentosPluggy, nomeBancoPluggy, tipoAtivoPluggy, sugerirCategoria,
 } from "@solis/core";
 import type { ContaPluggy, TransacaoPluggy, InvestimentoPluggy, Fetch } from "@solis/core";
 import type { Banco } from "../vault.js";
 import type { CredenciaisPluggy } from "./credenciais.js";
+import { lerRegrasCategoria } from "../repositorios/lancamentos.js";
 
 const CHAVE_ULTIMA = "pluggy_ultima_sync";
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -67,6 +68,8 @@ export async function sincronizarPluggy(
   }
 
   let novos = 0;
+  // Categorias que a pessoa já ensinou valem para o que chega do banco.
+  const regras = await lerRegrasCategoria(banco);
   await banco.withTransactionAsync(async () => {
     for (const { conta, transacoes } of lotes) {
       const contaId = await garantirConta(banco, conta, agora);
@@ -77,8 +80,8 @@ export async function sincronizarPluggy(
         const r = await banco.runAsync(
           `INSERT OR IGNORE INTO lancamentos
              (id, conta_id, valor_centavos, descricao, categoria_id, data, tipo, recorrente, criado_em, atualizado_em, externo_id)
-           VALUES (?, ?, ?, ?, NULL, ?, ?, 0, ?, ?, ?)`,
-          [uuid(), contaId, valor, t.description ?? "", t.date.slice(0, 10), valor >= 0 ? "receita" : "despesa", ts, ts, t.id]
+           VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+          [uuid(), contaId, valor, t.description ?? "", sugerirCategoria(t.description ?? "", regras), t.date.slice(0, 10), valor >= 0 ? "receita" : "despesa", ts, ts, t.id]
         );
         novos += r.changes;
       }

@@ -90,7 +90,7 @@ type PeriodoConta = (typeof PERIODOS)[number][0];
 const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /** Pop-out do banco: saldo e lançamentos de hoje, da semana atual, do mês atual ou dos últimos 6 meses. */
-export function ConteudoConta({ conta, oculto }: { conta: PainelConta; oculto: boolean }) {
+export function ConteudoConta({ conta, oculto, aoArquivar }: { conta: PainelConta; oculto: boolean; aoArquivar?: () => void }) {
   const c = useTema().cores;
   const banco = useBanco();
   const [periodo, setPeriodo] = useState<PeriodoConta>("semana");
@@ -131,6 +131,12 @@ export function ConteudoConta({ conta, oculto }: { conta: PainelConta; oculto: b
             )}
           </View>
         </>
+      )}
+      {aoArquivar && (
+        <Pressable onPress={aoArquivar} style={{ minHeight: 48, borderRadius: 999, borderWidth: 1, borderColor: c.borda, alignItems: "center", justifyContent: "center" }}
+          accessibilityRole="button" accessibilityLabel={`Arquivar a conta ${conta.nome}`}>
+          <Text style={{ ...tipo.corpo(14, "semibold"), color: c.textoSuave }}>Arquivar conta</Text>
+        </Pressable>
       )}
     </>
   );

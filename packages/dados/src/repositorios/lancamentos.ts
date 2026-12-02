@@ -1,3 +1,4 @@
+import { aprenderCorrecao, sugerirCategoria, type RegraCategoria } from "@solis/core";
 import type { Banco } from "../vault.js";
 
 export type TipoLancamento = "receita" | "despesa" | "transferencia";
@@ -13,6 +14,10 @@ export type Lancamento = {
   recorrente: boolean;
   criadoEm: string;
   atualizadoEm: string;
+  /** Veio do Meu Pluggy: só a categoria e a descrição podem mudar (a próxima sincronização traria o resto de volta). */
+  externoId?: string | null;
+  /** As duas pontas de uma transferência têm o mesmo parId. */
+  parId?: string | null;
 };
 
 export type FiltroLancamentos = {
@@ -47,6 +52,8 @@ function mapear(r: Record<string, unknown>): Lancamento {
     recorrente: (r.recorrente as number) === 1,
     criadoEm: r.criado_em as string,
     atualizadoEm: r.atualizado_em as string,
+    externoId: (r.externo_id as string | null) ?? null,
+    parId: (r.par_id as string | null) ?? null,
   };
 }
 
@@ -105,11 +112,47 @@ export async function criarLancamento(
   return lancamento;
 }
 
+export async function buscarLancamento(banco: Banco, id: string): Promise<Lancamento | null> {
+  const r = await banco.getFirstAsync<Record<string, unknown>>("SELECT * FROM lancamentos WHERE id = ?", [id]);
+  return r ? mapear(r) : null;
+}
+
+/** Transferência: sai de uma conta e entra na outra, numa transação só, com o mesmo par_id. */
+export async function criarTransferencia(
+  banco: Banco,
+  dados: { de: { contaId: string; descricao: string }; para: { contaId: string; descricao: string }; centavos: number; data: string; categoriaId: string | null }
+): Promise<string> {
+  if (dados.de.contaId === dados.para.contaId) throw new Error("Escolha duas contas diferentes.");
+  const par = uuid(), ts = agora(), v = Math.abs(dados.centavos);
+  const sql = `INSERT INTO lancamentos
+     (id, conta_id, valor_centavos, descricao, categoria_id, data, tipo, recorrente, criado_em, atualizado_em, par_id)
+     VALUES (?, ?, ?, ?, ?, ?, 'transferencia', 0, ?, ?, ?)`;
+  await banco.withTransactionAsync(async () => {
+    await banco.runAsync(sql, [uuid(), dados.de.contaId, -v, dados.de.descricao, dados.categoriaId, dados.data, ts, ts, par]);
+    await banco.runAsync(sql, [uuid(), dados.para.contaId, v, dados.para.descricao, dados.categoriaId, dados.data, ts, ts, par]);
+  });
+  return par;
+}
+
+/**
+ * Edita um lançamento. Na transferência, valor, data e categoria valem para as duas pontas (cada uma com seu sinal).
+ * Lançamento do Meu Pluggy só aceita categoria e descrição.
+ */
 export async function atualizarLancamento(
   banco: Banco,
   id: string,
   dados: Partial<Pick<Lancamento, "valorCentavos" | "descricao" | "categoriaId" | "data" | "tipo">>
 ): Promise<void> {
+  const atual = await buscarLancamento(banco, id);
+  if (!atual) throw new Error("Lançamento não encontrado.");
+  const mudaValor = dados.valorCentavos !== undefined && dados.valorCentavos !== atual.valorCentavos;
+  const mudaData = dados.data !== undefined && dados.data !== atual.data;
+  const mudaTipo = dados.tipo !== undefined && dados.tipo !== atual.tipo;
+  if (atual.externoId && (mudaValor || mudaData || mudaTipo)) {
+    throw new Error("Este lançamento veio do banco: só dá para mudar a categoria e a descrição.");
+  }
+  if (atual.parId && mudaTipo) throw new Error("Uma transferência não pode virar outro tipo. Exclua e lance de novo.");
+
   const campos: string[] = ["atualizado_em = ?"];
   const valores: (string | number | null)[] = [agora()];
   if (dados.valorCentavos !== undefined) { campos.push("valor_centavos = ?"); valores.push(dados.valorCentavos); }
@@ -118,11 +161,56 @@ export async function atualizarLancamento(
   if (dados.data !== undefined) { campos.push("data = ?"); valores.push(dados.data); }
   if (dados.tipo !== undefined) { campos.push("tipo = ?"); valores.push(dados.tipo); }
   valores.push(id);
-  await banco.runAsync(`UPDATE lancamentos SET ${campos.join(", ")} WHERE id = ?`, valores);
+
+  await banco.withTransactionAsync(async () => {
+    await banco.runAsync(`UPDATE lancamentos SET ${campos.join(", ")} WHERE id = ?`, valores);
+    if (!atual.parId) return;
+    // A outra ponta recebe o mesmo valor com o sinal trocado, a mesma data e a mesma categoria.
+    const outra: string[] = ["atualizado_em = ?"];
+    const vals: (string | number | null)[] = [agora()];
+    if (dados.valorCentavos !== undefined) { outra.push("valor_centavos = ?"); vals.push(-dados.valorCentavos); }
+    if (dados.categoriaId !== undefined) { outra.push("categoria_id = ?"); vals.push(dados.categoriaId); }
+    if (dados.data !== undefined) { outra.push("data = ?"); vals.push(dados.data); }
+    vals.push(atual.parId, id);
+    await banco.runAsync(`UPDATE lancamentos SET ${outra.join(", ")} WHERE par_id = ? AND id <> ?`, vals);
+  });
 }
 
+/** Exclui o lançamento (e a outra ponta, se for transferência). Lançamento do Meu Pluggy não sai: voltaria na próxima sincronização. */
 export async function excluirLancamento(banco: Banco, id: string): Promise<void> {
-  await banco.runAsync("DELETE FROM lancamentos WHERE id = ?", [id]);
+  const atual = await buscarLancamento(banco, id);
+  if (!atual) return;
+  if (atual.externoId) throw new Error("Este lançamento veio do banco e voltaria na próxima sincronização. Dá para mudar a categoria ou a descrição.");
+  if (atual.parId) await banco.runAsync("DELETE FROM lancamentos WHERE par_id = ?", [atual.parId]);
+  else await banco.runAsync("DELETE FROM lancamentos WHERE id = ?", [id]);
+}
+
+// ── Categoria que aprende com as correções ──
+
+const CHAVE_REGRAS = "regras_categoria";
+
+export async function lerRegrasCategoria(banco: Banco): Promise<RegraCategoria[]> {
+  const [r] = await banco.getAllAsync<{ valor: string }>("SELECT valor FROM configuracoes WHERE chave = ?", [CHAVE_REGRAS]);
+  try { return r ? (JSON.parse(r.valor) as RegraCategoria[]) : []; } catch { return []; }
+}
+
+/**
+ * Guarda a regra "descrição parecida → categoria" e aplica nos lançamentos parecidos que ainda estão sem categoria.
+ * Devolve quantos outros lançamentos ganharam a categoria.
+ */
+export async function aprenderCategoria(banco: Banco, descricao: string, categoriaId: string): Promise<number> {
+  const regra = aprenderCorrecao(descricao, categoriaId);
+  if (!regra.padrao) return 0;
+  const regras = [regra, ...(await lerRegrasCategoria(banco)).filter((r) => r.padrao !== regra.padrao)];
+  const semCategoria = await banco.getAllAsync<{ id: string; descricao: string }>(
+    "SELECT id, descricao FROM lancamentos WHERE categoria_id IS NULL AND tipo <> 'transferencia'"
+  );
+  const alvos = semCategoria.filter((l) => sugerirCategoria(l.descricao, [regra]) === categoriaId);
+  await banco.withTransactionAsync(async () => {
+    await banco.runAsync("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES (?, ?)", [CHAVE_REGRAS, JSON.stringify(regras)]);
+    for (const l of alvos) await banco.runAsync("UPDATE lancamentos SET categoria_id = ?, atualizado_em = ? WHERE id = ?", [categoriaId, agora(), l.id]);
+  });
+  return alvos.length;
 }
 
 /** Resumo do mês: total de receitas, despesas e saldo do período */

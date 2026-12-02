@@ -126,5 +126,8 @@ export async function historicoMensal(banco: Banco, metaId: string): Promise<{ m
 }
 
 export async function excluirMeta(banco: Banco, id: string): Promise<void> {
-  await banco.runAsync("DELETE FROM metas WHERE id = ?", [id]);
+  await banco.withTransactionAsync(async () => {
+    await banco.runAsync("DELETE FROM metas_movimentos WHERE meta_id = ?", [id]);
+    await banco.runAsync("DELETE FROM metas WHERE id = ?", [id]);
+  });
 }

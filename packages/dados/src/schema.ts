@@ -5,7 +5,7 @@
 
 import type { Banco } from "./vault.js";
 
-export const VERSAO_SCHEMA = 9;
+export const VERSAO_SCHEMA = 10;
 
 export async function inicializarSchema(banco: Banco): Promise<void> {
   await banco.withTransactionAsync(async () => {
@@ -30,6 +30,7 @@ export async function inicializarSchema(banco: Banco): Promise<void> {
     if (versaoAtual < 7) await migrar_v7(banco);
     if (versaoAtual < 8) await migrar_v8(banco);
     if (versaoAtual < 9) await migrar_v9(banco);
+    if (versaoAtual < 10) await migrar_v10(banco);
   });
 }
 
@@ -270,5 +271,17 @@ async function migrar_v9(banco: Banco): Promise<void> {
 
     INSERT INTO _migracoes (versao, aplicada_em)
     VALUES (9, datetime('now'));
+  `);
+}
+
+// ── Migração v10: as duas pontas de uma transferência compartilham o mesmo par_id ──
+
+async function migrar_v10(banco: Banco): Promise<void> {
+  await banco.execAsync(`
+    ALTER TABLE lancamentos ADD COLUMN par_id TEXT;
+    CREATE INDEX IF NOT EXISTS idx_lancamentos_par ON lancamentos(par_id);
+
+    INSERT INTO _migracoes (versao, aplicada_em)
+    VALUES (10, datetime('now'));
   `);
 }

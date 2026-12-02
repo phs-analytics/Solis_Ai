@@ -111,7 +111,8 @@ export function Lancamentos() {
         renderItem={({ item }) => (
           <Pressable
             style={[s.linha, { borderBottomColor: c.borda }]}
-            accessibilityRole="button"
+            onPress={() => nav.navigate("NovoLancamento", { id: item.id })}
+            accessibilityRole="button" accessibilityHint="Abre para editar ou excluir"
             accessibilityLabel={`${item.descricao || "Sem descrição"}, ${formatarDinheiro(item.valorCentavos)}, ${item.data}`}
           >
             <View style={{ flex: 1 }}>

@@ -46,6 +46,8 @@ export type RootStackParams = {
   NovaConta: undefined;
   NovoLancamento: {
     tipo?: "despesa" | "receita" | "transferencia"; descricao?: string; valorCentavos?: number; categoriaId?: string; contaId?: string;
+    /** Abre o formulário editando este lançamento. */
+    id?: string;
   } | undefined;
   Importacao: undefined;
   ExportarBackup: undefined;
@@ -232,7 +234,7 @@ export function AppNavigator() {
               <Stack.Screen name="NovaConta" options={{ headerShown: true, title: "Nova conta" }}>
                 {({ navigation }) => <NovaConta onSalvo={() => navigation.goBack()} />}
               </Stack.Screen>
-              <Stack.Screen name="NovoLancamento" options={{ headerShown: true, title: "Novo lançamento" }}>
+              <Stack.Screen name="NovoLancamento" options={({ route }) => ({ headerShown: true, title: route.params?.id ? "Editar lançamento" : "Novo lançamento" })}>
                 {({ navigation, route }) => <NovoLancamento onSalvo={() => navigation.goBack()} inicial={route.params} />}
               </Stack.Screen>
               <Stack.Screen name="Lancamentos" component={Lancamentos} options={{ headerShown: true, title: "Lançamentos" }} />

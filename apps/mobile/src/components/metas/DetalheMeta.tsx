@@ -3,7 +3,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from "react-nat
 import Svg, { Circle, G } from "react-native-svg";
 import Animated, { useAnimatedProps, useSharedValue, withDelay, withTiming, Easing, FadeInDown } from "react-native-reanimated";
 import { useBanco } from "../../contexto/BancoContext";
-import { buscarMeta, depositar, retirar, listarMovimentos } from "@solis/dados";
+import { buscarMeta, depositar, excluirMeta, retirar, listarMovimentos } from "@solis/dados";
 import type { Meta, MovimentoMeta } from "@solis/dados";
 import { auxiliares, corBanco, tipo, useTema } from "../../theme";
 import { formatarDinheiro, parseDinheiro } from "../../utils/dinheiro";
@@ -92,6 +92,16 @@ export function DetalheMeta({
   }
 
   if (!meta) return null;
+
+  function pedirExclusao() {
+    if (!meta) return;
+    Alert.alert("Excluir esta meta?", "A meta e o histórico de depósitos e retiradas saem do app. Isso não tem volta. O dinheiro das suas contas não muda.", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Excluir", style: "destructive", onPress: () => {
+        excluirMeta(banco, meta.id).then(aoFechar).catch(() => Alert.alert("Não deu para excluir", "Tente de novo."));
+      } },
+    ]);
+  }
 
   return (
     <Modal visible={visivel} animationType="slide" onRequestClose={aoFechar} statusBarTranslucent>
@@ -211,6 +221,12 @@ export function DetalheMeta({
               </Text>
             ) : (
               movsFiltrados.map((m) => <LinhaMovimento key={m.id} m={m} oculto={oculto} />)
+            )}
+            {!meta.doBanco && (
+              <Pressable onPress={pedirExclusao} style={{ marginTop: 28, minHeight: 48, borderRadius: 999, borderWidth: 1, borderColor: c.erro, alignItems: "center", justifyContent: "center" }}
+                accessibilityRole="button" accessibilityLabel="Excluir meta">
+                <Text style={{ ...tipo.corpo(14, "semibold"), color: c.erro }}>Excluir meta</Text>
+              </Pressable>
             )}
           </View>
         </View>

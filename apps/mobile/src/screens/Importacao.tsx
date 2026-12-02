@@ -8,8 +8,8 @@ import { Icone } from "../components/Icone";
 import { Tocavel } from "../components/Tocavel";
 import { tipo, useTema } from "../theme";
 import { useBanco } from "../contexto/BancoContext";
-import { parseOFX, parseCSV, hashLancamento, filtrarDuplicatas } from "@solis/core";
-import { listarContas, criarLancamento, listarLancamentos } from "@solis/dados";
+import { parseOFX, parseCSV, hashLancamento, filtrarDuplicatas, sugerirCategoria } from "@solis/core";
+import { listarContas, criarLancamento, listarLancamentos, lerRegrasCategoria } from "@solis/dados";
 import type { Conta } from "@solis/dados";
 import { formatarDinheiro } from "../utils/dinheiro";
 import { Aviso, BotaoPrincipal, Cabecalho, Cartao, Linha, SecaoTitulo } from "./config/kit";
@@ -93,10 +93,11 @@ export function Importacao() {
     setImportando(true);
     try {
       const novos = preview.filter((l) => !l.duplicado);
+      const regras = await lerRegrasCategoria(banco);
       for (const l of novos) {
         await criarLancamento(banco, {
           contaId, valorCentavos: l.valorCentavos, descricao: l.descricao,
-          categoriaId: null, data: l.data,
+          categoriaId: sugerirCategoria(l.descricao, regras), data: l.data,
           tipo: l.valorCentavos >= 0 ? "receita" : "despesa", recorrente: false,
         });
       }
