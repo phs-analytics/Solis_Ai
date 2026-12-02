@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Alert, ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Texto as Text, Entrada as TextInput } from "../components/Texto";
-import { autenticarPluggy, listarContasPluggy } from "@solis/core";
+import { autenticarPluggy, extrairItemIds, listarContasPluggy } from "@solis/core";
 import {
   lerCredenciaisPluggy, salvarCredenciaisPluggy, apagarCredenciaisPluggy, esquecerSyncPluggy, sincronizarPluggy, ultimaSyncPluggy,
 } from "@solis/dados";
@@ -52,7 +52,7 @@ export function ConexaoBancaria() {
     return executar(async () => {
       const salvo = await lerCredenciaisPluggy();
       const secret = clientSecret.trim() || salvo?.clientSecret || "";
-      const itemIds = itens.split(/[\s,;]+/).filter(Boolean);
+      const itemIds = extrairItemIds(itens);
       if (!clientId.trim() || !secret || itemIds.length === 0) {
         throw new Error("Preencha Client ID, Client Secret e pelo menos um itemId.");
       }
@@ -114,7 +114,7 @@ export function ConexaoBancaria() {
   if (!conectado && etapa === "cadastro") {
     const passos: [string, string, string][] = [
       ["1. Crie sua conta gratuita", "Cadastre-se no site do Meu Pluggy.", MEU_PLUGGY],
-      ["2. Conecte seus bancos", "Lá mesmo, conecte cada banco pelo Open Finance e copie o itemId de cada um.", MEU_PLUGGY],
+      ["2. Conecte seus bancos", "Lá mesmo, conecte cada banco pelo Open Finance. Em cada banco, toque em “Copiar link”: o Solis tira o ID do link.", MEU_PLUGGY],
       ["3. Gere o Client ID e o Client Secret", "No painel, crie as credenciais da API. O Secret aparece uma vez só: guarde.", GUIA_API],
     ];
     return (
@@ -159,7 +159,7 @@ export function ConexaoBancaria() {
         autoCorrect={false} placeholder={conectado ? "Salvo. Deixe vazio para manter" : ""}
         placeholderTextColor={c.textoSuave} accessibilityLabel="Client Secret do Meu Pluggy" />
 
-      <Text style={[s.rotulo, { color: c.textoSuave }]}>itemId (um por linha)</Text>
+      <Text style={[s.rotulo, { color: c.textoSuave }]}>Links ou IDs dos bancos (itemId), um por linha. Pode colar o link do “Copiar link” do Meu Pluggy.</Text>
       <TextInput style={[campo, { minHeight: 72, textAlignVertical: "top" }]} value={itens} onChangeText={setItens}
         multiline autoCapitalize="none" autoCorrect={false} accessibilityLabel="Identificadores dos bancos conectados" />
 

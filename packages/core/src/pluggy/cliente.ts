@@ -171,3 +171,15 @@ export function centavosSaldo(c: Pick<ContaPluggy, "balance" | "type">): number 
   const v = Math.round(c.balance * 100);
   return c.type === "CREDIT" ? -Math.abs(v) : v;
 }
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/**
+ * Os itemIds a partir do que a pessoa colou: o ID puro ou o link inteiro do "Copiar link" do Meu Pluggy.
+ * Pega todo código no formato UUID (sem repetir); sem nenhum UUID, usa o texto separado por espaço, vírgula ou ponto e vírgula.
+ */
+export function extrairItemIds(texto: string): string[] {
+  const uuids = (texto.match(UUID) ?? []).map((u) => u.toLowerCase());
+  const lista = uuids.length ? uuids : texto.split(/[\s,;]+/).filter(Boolean);
+  return [...new Set(lista)];
+}

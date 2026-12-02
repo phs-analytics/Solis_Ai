@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  autenticarPluggy, listarContasPluggy, listarTransacoesPluggy, centavosTransacao, centavosSaldo, ErroPluggy,
+  autenticarPluggy, listarContasPluggy, listarTransacoesPluggy, centavosTransacao, centavosSaldo, ErroPluggy, extrairItemIds,
 } from "../src/pluggy/index.js";
 
 function resposta(corpo: unknown, status = 200) {
@@ -55,5 +55,15 @@ describe("cliente Pluggy", () => {
     expect(centavosTransacao({ amount: 1500, type: "CREDIT" })).toBe(150000);
     expect(centavosSaldo({ balance: 300.1, type: "BANK" })).toBe(30010);
     expect(centavosSaldo({ balance: 820, type: "CREDIT" })).toBe(-82000);
+  });
+
+  it("tira o itemId do link colado, aceita ID puro e não repete", () => {
+    const id = "1A2B3C4D-5E6F-7A8B-9C0D-1E2F3A4B5C6D";
+    expect(extrairItemIds(`https://meu.pluggy.ai/connections/${id}?x=1`)).toEqual([id.toLowerCase()]);
+    expect(extrairItemIds(`${id}
+https://meu.pluggy.ai/c/${id}, 0f0e0d0c-0b0a-4908-8706-050403020100`))
+      .toEqual([id.toLowerCase(), "0f0e0d0c-0b0a-4908-8706-050403020100"]);
+    expect(extrairItemIds("item-antigo, outro")).toEqual(["item-antigo", "outro"]);
+    expect(extrairItemIds("   ")).toEqual([]);
   });
 });

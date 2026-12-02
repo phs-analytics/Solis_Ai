@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
-import { autenticarPluggy, listarContasPluggy } from "@solis/core";
+import { autenticarPluggy, extrairItemIds, listarContasPluggy } from "@solis/core";
 import { lerChaveBrapi, lerCredenciaisPluggy, salvarChaveBrapi, salvarCredenciaisPluggy, sincronizarPluggy } from "@solis/dados";
 import { useBanco } from "../contexto/BancoContext";
 import { tipo, useTema } from "../theme";
@@ -89,11 +89,11 @@ export function ConectarApisPopOut({ aberto, cadastro = false, aoFechar, aoSalvo
   useEffect(() => {
     if (!aberto) return;
     setSecao(null); setErro(""); setSecret(""); setDepois(false);
-    lerCredenciaisPluggy().then((cr) => { setClientId(cr?.clientId ?? ""); setItens(cr?.itemIds.join(", ") ?? ""); }).catch(() => {});
+    lerCredenciaisPluggy().then((cr) => { setClientId(cr?.clientId ?? ""); setItens(cr?.itemIds.join("\n") ?? ""); }).catch(() => {});
     lerChaveBrapi().then((k) => setChaveBrapi(k ?? "")).catch(() => {});
   }, [aberto]);
 
-  const ids = itens.split(/[\s,;]+/).filter(Boolean);
+  const ids = extrairItemIds(itens);
   const temPluggy = !!clientId.trim() || !!secret.trim() || ids.length > 0;
   const temAlgo = temPluggy || !!chaveBrapi.trim();
 
@@ -166,7 +166,22 @@ export function ConectarApisPopOut({ aberto, cadastro = false, aoFechar, aoSalvo
         <Campo rotulo="Client ID" value={clientId} onChangeText={(t) => { setClientId(t); setErro(""); }} />
         <Campo rotulo="Client Secret" dica="aparece uma vez só no painel" value={secret} onChangeText={(t) => { setSecret(t); setErro(""); }} secureTextEntry
           placeholder={clientId ? "Deixe vazio para manter o atual" : ""} />
-        <Campo rotulo="IDs dos bancos (itemId)" dica="separe por vírgula" value={itens} onChangeText={(t) => { setItens(t); setErro(""); }} />
+        <View style={[s.tutorial, { backgroundColor: c.fundo, borderColor: c.borda }]}>
+          <Text style={{ ...tipo.corpo(13, "semibold"), color: c.texto }}>Como pegar o ID de cada banco</Text>
+          {["Entre no Meu Pluggy e abra as suas conexões.", "Toque no banco (ex.: PicPay).", "Toque em “Copiar link”.", "Cole aqui embaixo. O Solis tira o ID do link sozinho.", "Tem mais de um banco? Cole um link por linha."].map((t, i) => (
+            <View key={t} style={{ flexDirection: "row", gap: 8 }}>
+              <Text style={{ ...tipo.corpo(13, "semibold"), color: c.primario, width: 16 }}>{i + 1}</Text>
+              <Text style={{ ...tipo.corpo(13), color: c.textoSuave, flex: 1 }}>{t}</Text>
+            </View>
+          ))}
+        </View>
+        <Campo rotulo="Links ou IDs dos bancos (itemId)" dica="um por linha" value={itens} onChangeText={(t) => { setItens(t); setErro(""); }} multiline
+          placeholder="Cole o link copiado do Meu Pluggy" />
+        {ids.length > 0 && (
+          <Text style={{ ...tipo.corpo(12, "semibold"), color: c.sucesso }} accessibilityLiveRegion="polite">
+            ✓ {ids.length === 1 ? "1 banco reconhecido" : `${ids.length} bancos reconhecidos`}
+          </Text>
+        )}
         <Text style={{ ...tipo.corpo(12), color: c.textoSuave }}>A Pluggy vê seus dados bancários para trazê-los até aqui. As chaves ficam só neste celular, cifradas.</Text>
       </Integracao>
 
@@ -196,7 +211,8 @@ const s = StyleSheet.create({
   cardTopo: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, minHeight: 64 },
   icone: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   selo: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  campo: { minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, fontSize: 15 },
+  campo: { minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15 },
+  tutorial: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6 },
   link: { minHeight: 40, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, justifyContent: "center" },
   numero: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
 });

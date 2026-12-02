@@ -297,11 +297,11 @@ export function Mais() {
             <LinhaNav
               icone="interrogation"
               titulo="Sobre o Solis"
-              desc="v0.10.2 • Offline-first • Apache-2.0"
+              desc="v0.10.3 • Offline-first • Apache-2.0"
               onPress={() =>
                 Alert.alert(
                   "Sobre o Solis",
-                  "Solis — organização financeira para todos.\n\nVersão 0.10.2 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
+                  "Solis — organização financeira para todos.\n\nVersão 0.10.3 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
                   [{ text: "Fechar" }, { text: "Ver código", onPress: () => Linking.openURL("https://github.com/phs-analytics/Solis_Ai") }]
                 )
               }

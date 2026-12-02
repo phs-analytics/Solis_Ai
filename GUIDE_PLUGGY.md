@@ -38,7 +38,12 @@ Siga o [guia de API do Meu Pluggy](https://meu.pluggy.ai/api-guide) para criar s
 - Não existe "apiKey fixa": a chave da API vale 2 horas. Por isso o Solis guarda o Client ID e o Secret e gera a chave quando precisa.
 
 ### 4. Copiar o itemId de cada banco
-Cada banco conectado tem um **itemId**. Ele aparece no painel, na lista de itens conectados (veja o [guia de uso pessoal](https://docs.pluggy.ai/en/docs/guides/meu-pluggy-personal-use)). O Meu Pluggy **não permite** listar itens pela API, então é preciso copiar à mão.
+Cada banco conectado tem um **itemId** (um código como `1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d`). O Meu Pluggy **não permite** listar itens pela API, então é preciso copiar à mão (veja o [guia de uso pessoal](https://docs.pluggy.ai/en/docs/guides/meu-pluggy-personal-use)).
+
+O jeito mais fácil:
+1. No Meu Pluggy, abra as suas conexões e toque no banco.
+2. Toque em **Copiar link**.
+3. Cole o link inteiro no Solis. O app tira o ID do link sozinho e mostra quantos bancos reconheceu.
 
 Se você reautorizar um banco, o itemId pode mudar. Aí é só atualizar no Solis.
 
@@ -46,7 +51,7 @@ Se você reautorizar um banco, o itemId pode mudar. Aí é só atualizar no Soli
 No app: **Mais → Conexão bancária (Meu Pluggy)**.
 
 1. Cole o **Client ID** e o **Client Secret**.
-2. Cole os **itemIds**, um por linha.
+2. Cole os **links** (ou os itemIds) dos bancos, um por linha.
 3. Toque em **Testar e salvar**. O Solis testa as credenciais e cada item antes de salvar, e já faz a primeira busca (últimos 90 dias).
 
 Pronto. A cada abertura do app (se passou 24h), o Solis busca os lançamentos novos.
