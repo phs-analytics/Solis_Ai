@@ -94,7 +94,7 @@ export async function lerFatosConquistas(banco: Banco): Promise<FatosConquistas>
     n("SELECT COALESCE(SUM(atual_centavos), 0) AS n FROM metas"),
     n("SELECT COUNT(*) AS n FROM dividas WHERE quitada_em IS NOT NULL"),
     n("SELECT COUNT(*) AS n FROM metas WHERE concluida = 1"),
-    n("SELECT COUNT(*) AS n FROM orcamentos"),
+    n("SELECT COUNT(*) AS n FROM orcamentos WHERE limite_centavos > 0"),
     n("SELECT COUNT(DISTINCT categoria_id) AS n FROM lancamentos WHERE categoria_id IS NOT NULL"),
     n("SELECT COUNT(*) AS n FROM configuracoes WHERE chave = 'pluggy_ultima_sync'"),
     banco.getAllAsync<{ data: string }>("SELECT DISTINCT substr(data, 1, 10) AS data FROM lancamentos WHERE tipo = 'despesa'"),

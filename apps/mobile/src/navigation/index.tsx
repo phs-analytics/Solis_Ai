@@ -30,6 +30,8 @@ import { NovoLancamento } from "../screens/NovoLancamento";
 import { Importacao } from "../screens/Importacao";
 import { ExportarBackup } from "../screens/config/ExportarBackup";
 import { PrivacidadeTermos } from "../screens/config/PrivacidadeTermos";
+import { Orcamento } from "../screens/Orcamento";
+import { Recorrentes } from "../screens/Recorrentes";
 import { SegurancaCofre } from "../screens/config/SegurancaCofre";
 import { ConexaoBancaria } from "../screens/ConexaoBancaria";
 import { AparenciaConfig } from "../screens/config/AparenciaConfig";
@@ -57,6 +59,8 @@ export type RootStackParams = {
   ApisVinculadas: undefined;
   IdiomaConfig: undefined;
   PrivacidadeTermos: undefined;
+  Orcamento: undefined;
+  Recorrentes: undefined;
   Lancamentos: { focarBusca?: number } | undefined;
 };
 
@@ -246,6 +250,8 @@ export function AppNavigator() {
               <Stack.Screen name="ApisVinculadas" component={ApisVinculadas} options={{ headerShown: true, title: "APIs e Integrações" }} />
               <Stack.Screen name="IdiomaConfig" component={IdiomaConfig} options={{ headerShown: true, title: "Idioma" }} />
               <Stack.Screen name="PrivacidadeTermos" component={PrivacidadeTermos} options={{ headerShown: true, title: "Privacidade e termos" }} />
+              <Stack.Screen name="Orcamento" component={Orcamento} options={{ headerShown: true, title: "Orçamento" }} />
+              <Stack.Screen name="Recorrentes" component={Recorrentes} options={{ headerShown: true, title: "Contas fixas" }} />
             </>
           ) : (
             <>

@@ -1,6 +1,9 @@
 import type { Banco } from "../vault.js";
 import { criarLancamento } from "./lancamentos.js";
 
+// Data local (não UTC). Cópia de home.ts para não criar ciclo de import (home.ts importa este arquivo).
+const hojeLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 export type Recorrente = {
   id: string;
   descricao: string;
@@ -38,6 +41,17 @@ export async function criarRecorrente(banco: Banco, dados: Omit<Recorrente, "id"
   return rec;
 }
 
+export async function atualizarRecorrente(banco: Banco, id: string, dados: Omit<Recorrente, "id" | "ativo" | "criadoEm">): Promise<void> {
+  await banco.runAsync(
+    "UPDATE recorrentes SET descricao = ?, valor_centavos = ?, tipo = ?, categoria_id = ?, conta_id = ?, dia_mes = ? WHERE id = ?",
+    [dados.descricao, dados.valorCentavos, dados.tipo, dados.categoriaId, dados.contaId, dados.diaMes, id]);
+}
+
+/** Para de prever e lembrar. Os lançamentos já feitos continuam. */
+export async function removerRecorrente(banco: Banco, id: string): Promise<void> {
+  await banco.runAsync("UPDATE recorrentes SET ativo = 0 WHERE id = ?", [id]);
+}
+
 /** Lança os recorrentes do mês que ainda não foram lançados. Idempotente. */
 export async function processarRecorrentesDoMes(banco: Banco, mes: number, ano: number): Promise<number> {
   const recorrentes = await listarRecorrentes(banco);
@@ -69,9 +83,11 @@ export async function previsaoProximos30(banco: Banco): Promise<{ data: string; 
     const d = new Date(hoje);
     d.setDate(d.getDate() + i);
     const dia = d.getDate();
+    const ultimoDia = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
     for (const r of recorrentes) {
-      if (r.diaMes === dia) {
-        const data = d.toISOString().slice(0, 10);
+      // Dia 31 em mês de 30 dias (ou fevereiro) vale como o último dia do mês.
+      if (Math.min(r.diaMes, ultimoDia) === dia) {
+        const data = hojeLocal(d);
         const valor = r.tipo === "despesa" ? -Math.abs(r.valorCentavos) : Math.abs(r.valorCentavos);
         previsao.push({ data, descricao: r.descricao, valorCentavos: valor });
       }

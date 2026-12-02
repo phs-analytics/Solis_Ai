@@ -36,8 +36,36 @@ export async function definirOrcamento(banco: Banco, dados: Omit<Orcamento, "id"
   return { id, ...dados };
 }
 
+/**
+ * Tira o limite de uma categoria a partir do mês: grava limite 0 ("sem limite"), que os meses seguintes copiam.
+ * Apagar a linha não serviria: o mês ficaria vazio e copiaria de novo o limite do mês anterior.
+ */
+export async function removerOrcamento(banco: Banco, categoriaId: string, mes: number, ano: number): Promise<void> {
+  await definirOrcamento(banco, { categoriaId, limiteCentavos: 0, mes, ano });
+}
+
+/**
+ * O orçamento repete todo mês: mês sem nenhuma linha copia as do último mês anterior que tinha (inclusive os "sem limite").
+ */
+export async function garantirOrcamentoDoMes(banco: Banco, mes: number, ano: number): Promise<void> {
+  const [ja] = await banco.getAllAsync<{ n: number }>("SELECT COUNT(*) AS n FROM orcamentos WHERE mes = ? AND ano = ?", [mes, ano]);
+  if ((ja?.n ?? 0) > 0) return;
+  const [ultimo] = await banco.getAllAsync<{ mes: number; ano: number }>(
+    "SELECT mes, ano FROM orcamentos WHERE ano * 12 + mes < ? ORDER BY ano DESC, mes DESC LIMIT 1", [ano * 12 + mes]);
+  if (!ultimo) return;
+  const base = await banco.getAllAsync<{ categoria_id: string; limite_centavos: number }>(
+    "SELECT categoria_id, limite_centavos FROM orcamentos WHERE mes = ? AND ano = ?", [ultimo.mes, ultimo.ano]);
+  await banco.withTransactionAsync(async () => {
+    for (const o of base) {
+      await banco.runAsync("INSERT OR IGNORE INTO orcamentos (id, categoria_id, limite_centavos, mes, ano) VALUES (?, ?, ?, ?, ?)",
+        [uuid(), o.categoria_id, o.limite_centavos, mes, ano]);
+    }
+  });
+}
+
 export async function resumoOrcamentos(banco: Banco, mes: number, ano: number): Promise<ResumoOrcamento[]> {
-  const orc = await banco.getAllAsync<Record<string, unknown>>("SELECT * FROM orcamentos WHERE mes = ? AND ano = ?", [mes, ano]);
+  await garantirOrcamentoDoMes(banco, mes, ano);
+  const orc = await banco.getAllAsync<Record<string, unknown>>("SELECT * FROM orcamentos WHERE mes = ? AND ano = ? AND limite_centavos > 0", [mes, ano]);
   const hoje = new Date();
   const diasNoMes = new Date(ano, mes, 0).getDate();
   const diaAtual = hoje.getMonth() + 1 === mes && hoje.getFullYear() === ano ? hoje.getDate() : diasNoMes;

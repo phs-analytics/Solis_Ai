@@ -263,6 +263,13 @@ export function Mais() {
           </GrupoCard>
         </Secao>
 
+        <Secao titulo="PLANEJAMENTO">
+          <GrupoCard>
+            <LinhaNav icone="file-invoice" titulo="Orçamento do mês" desc="Limite por categoria e quanto dá para gastar por dia" onPress={() => nav.navigate("Orcamento")} />
+            <LinhaNav icone="arrows-repeat" titulo="Contas fixas" desc="Aluguel, luz, salário: previsão e lembrete" onPress={() => nav.navigate("Recorrentes")} />
+          </GrupoCard>
+        </Secao>
+
         {/* ── Seção 3: Preferências ─────────────────── */}
         <Secao titulo="PREFERÊNCIAS">
           <GrupoCard>
@@ -290,11 +297,11 @@ export function Mais() {
             <LinhaNav
               icone="interrogation"
               titulo="Sobre o Solis"
-              desc="v0.9.9 • Offline-first • Apache-2.0"
+              desc="v0.10.0 • Offline-first • Apache-2.0"
               onPress={() =>
                 Alert.alert(
                   "Sobre o Solis",
-                  "Solis — organização financeira para todos.\n\nVersão 0.9.9 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
+                  "Solis — organização financeira para todos.\n\nVersão 0.10.0 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
                   [{ text: "Fechar" }, { text: "Ver código", onPress: () => Linking.openURL("https://github.com/phs-analytics/Solis_Ai") }]
                 )
               }

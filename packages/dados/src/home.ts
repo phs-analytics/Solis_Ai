@@ -75,7 +75,7 @@ export async function montarHome(banco: Banco, hoje = hojeLocal()): Promise<Resu
   const historico = ano.map((l) => ({ desc: l.descricao, data: l.data, centavos: l.valorCentavos, categoriaId: l.categoriaId, contaId: l.contaId }));
   const detectadas = detectarRecorrentes(historico.filter((h) => h.desc), hoje);
 
-  // Recorrentes cadastrados à mão (Metas > recorrentes): próxima data pelo dia do mês, nos próximos 30 dias.
+  // Recorrentes cadastrados à mão (Mais > Contas fixas): próxima data pelo dia do mês, nos próximos 30 dias.
   const cadastradas: PrevisaoHome[] = [];
   for (const r of recorrentes) {
     const [a, m] = hoje.split("-").map(Number) as [number, number];
