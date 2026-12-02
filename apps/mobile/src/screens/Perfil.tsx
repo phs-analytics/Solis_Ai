@@ -5,7 +5,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import * as ImagePicker from "expo-image-picker";
 import { File, Paths } from "expo-file-system";
 import { PERFIL_VAZIO, calcularConquistas, flexaoDe, papelInvestidor, type Conquista, type Divida, type Perfil as PerfilT } from "@solis/core";
-import { lerFatosConquistas, lerPerfil, listarDividas, listarMetas, salvarPerfil } from "@solis/dados";
+import { lerFatosConquistas, lerPerfil, listarDividas, listarMetas, salvarPerfil, salvarPrivacidade } from "@solis/dados";
 import { useBanco } from "../contexto/BancoContext";
 import { useOculto } from "../contexto/OcultoContext";
 import { SafeScreen } from "../components/SafeScreen";
@@ -105,7 +105,7 @@ export function Perfil() {
             <Icone nome="angle-small-left" tamanho={22} cor={c.texto} />
           </Tocavel>
           <Text style={{ ...tipo.display(20), color: c.texto, flex: 1, textAlign: "center" }} accessibilityRole="header">Seu perfil</Text>
-          <Tocavel onPress={() => setOculto((x) => !x)} style={[s.redondo, { borderColor: c.borda, backgroundColor: c.superficie }]}
+          <Tocavel onPress={() => setOculto((x) => { salvarPrivacidade(!x).catch(() => {}); return !x; })} style={[s.redondo, { borderColor: c.borda, backgroundColor: c.superficie }]}
             accessibilityRole="switch" accessibilityState={{ checked: oculto }} accessibilityLabel={oculto ? "Mostrar valores" : "Esconder valores"}>
             <NavIcone nome="eye" riscado={oculto} tamanho={18} cor={c.texto} play={0} />
           </Tocavel>

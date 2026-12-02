@@ -267,7 +267,7 @@ export function Mais() {
         <Secao titulo="PREFERÊNCIAS">
           <GrupoCard>
             <LinhaNav icone="book" titulo="Idioma" desc="Português (Brasil)" onPress={() => nav.navigate("IdiomaConfig")} />
-            <LinhaNav icone="triangle-warning" titulo="Notificações" desc="Lembretes de vencimentos e resumo semanal" onPress={() => Alert.alert("Em breve", "As notificações locais chegam na próxima versão.")} />
+            <LinhaNav icone="triangle-warning" titulo="Notificações" desc="Avisos da última semana: gastos grandes, metas e sincronização" onPress={() => nav.navigate("App", { screen: "Inicio", params: { notificacoes: Date.now() } } as never)} />
           </GrupoCard>
         </Secao>
 
@@ -286,15 +286,15 @@ export function Mais() {
         {/* ── Seção 5: Legal e Sobre ────────────────── */}
         <Secao titulo="LEGAL E SOBRE">
           <GrupoCard>
-            <LinhaNav icone="shield-check" titulo="Privacidade e termos" desc="LGPD, política e termos de uso" onPress={() => Alert.alert("Privacidade & Termos", "Os textos completos estão em PRIVACY.md e TERMS.md no código-fonte do Solis (Apache-2.0).\n\nClassificação: 13+. Dados ficam no aparelho. Sem anúncios, sem rastreadores.", [{ text: "Fechar" }])} />
+            <LinhaNav icone="shield-check" titulo="Privacidade e termos" desc="LGPD, política e termos de uso" onPress={() => nav.navigate("PrivacidadeTermos")} />
             <LinhaNav
               icone="interrogation"
               titulo="Sobre o Solis"
-              desc="v0.9.6 • Offline-first • Apache-2.0"
+              desc="v0.9.7 • Offline-first • Apache-2.0"
               onPress={() =>
                 Alert.alert(
                   "Sobre o Solis",
-                  "Solis — organização financeira para todos.\n\nVersão 0.9.6 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
+                  "Solis — organização financeira para todos.\n\nVersão 0.9.7 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
                   [{ text: "Fechar" }, { text: "Ver código", onPress: () => Linking.openURL("https://github.com/phs-analytics/Solis_Ai") }]
                 )
               }

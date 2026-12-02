@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View, useColorScheme } from "react-n
 import { SafeScreen } from "../../components/SafeScreen";
 import { Texto as Text } from "../../components/Texto";
 import { useTema, aplicarPreferenciaTema, temaClaro, temaEscuro } from "../../theme";
+import { useEscalaFonte, type IdFonte } from "../../contexto/EscalaFonte";
 import type { PreferenciaTema } from "@solis/dados";
 import { salvarTema } from "@solis/dados";
 import { useAccent, CORES_DESTAQUE, type CorDestaqueId } from "../../contexto/AccentContext";
@@ -95,13 +96,14 @@ export function AparenciaConfig() {
   const [temaEscolhido, setTemaEscolhido] = useState<PreferenciaTema>("sistema");
   const [pendenteCor, setPendenteCor] = useState<CorDestaqueId>(corId);
   const [pendenteTema, setPendenteTema] = useState<PreferenciaTema>(temaEscolhido);
-  const [fonteId, setFonteId] = useState("md");
+  const fonte = useEscalaFonte();
+  const [fonteId, setFonteId] = useState<IdFonte>(fonte.id);
 
   // Conta alterações pendentes
   const alteracoes = [
     pendenteCor !== corId ? 1 : 0,
     pendenteTema !== temaEscolhido ? 1 : 0,
-    fonteId !== "md" ? 1 : 0,
+    fonteId !== fonte.id ? 1 : 0,
   ].reduce((a, b) => a + b, 0);
 
   const temaLocal = esquema === "dark" ? "escuro" : "claro";
@@ -115,13 +117,13 @@ export function AparenciaConfig() {
       aplicarPreferenciaTema(pendenteTema);
       salvarTema(pendenteTema).catch(() => {});
     }
-    // shortcut: escala de fonte global requer refactor do Texto — salvo a preferência para uso futuro
+    if (fonteId !== fonte.id) fonte.definir(fonteId);
   }
 
   function descartar() {
     setPendenteCor(corId);
     setPendenteTema(temaEscolhido);
-    setFonteId("md");
+    setFonteId(fonte.id);
   }
 
   return (
@@ -184,7 +186,7 @@ export function AparenciaConfig() {
               {OPCOES_FONTE.map(({ id, rotulo, label, tam }) => {
                 const on = fonteId === id;
                 return (
-                  <Pressable key={id} onPress={() => setFonteId(id)} style={[s.fonteItem, on && { borderColor: primario, backgroundColor: on ? primario + "18" : undefined }]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                  <Pressable key={id} onPress={() => setFonteId(id as IdFonte)} style={[s.fonteItem, on && { borderColor: primario, backgroundColor: on ? primario + "18" : undefined }]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
                     <Text style={{ color: on ? primario : c.texto, fontWeight: "700", fontSize: tam }}>{rotulo}</Text>
                     <Text style={{ color: c.textoSuave, fontSize: 10, marginTop: 2 }}>{label}</Text>
                   </Pressable>

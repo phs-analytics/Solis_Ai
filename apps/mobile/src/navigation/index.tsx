@@ -9,6 +9,7 @@ import { fecharBanco, lerPrefs, lerCredenciaisPluggy, sincronizarPluggy } from "
 import type { Banco } from "@solis/dados";
 import { auxiliares, aplicarPreferenciaTema, useTema } from "../theme";
 import { AcoesAppProvider } from "../contexto/AcoesApp";
+import { EscalaFonteProvider } from "../contexto/EscalaFonte";
 import { liberarModelo } from "../ia/llm";
 import { FAMILIA } from "../theme/fontes";
 import { NavIcone, type NomeNav } from "../components/NavIcone";
@@ -28,6 +29,7 @@ import { NovaConta } from "../screens/NovaConta";
 import { NovoLancamento } from "../screens/NovoLancamento";
 import { Importacao } from "../screens/Importacao";
 import { ExportarBackup } from "../screens/config/ExportarBackup";
+import { PrivacidadeTermos } from "../screens/config/PrivacidadeTermos";
 import { SegurancaCofre } from "../screens/config/SegurancaCofre";
 import { ConexaoBancaria } from "../screens/ConexaoBancaria";
 import { AparenciaConfig } from "../screens/config/AparenciaConfig";
@@ -52,11 +54,13 @@ export type RootStackParams = {
   AparenciaConfig: undefined;
   ApisVinculadas: undefined;
   IdiomaConfig: undefined;
+  PrivacidadeTermos: undefined;
   Lancamentos: { focarBusca?: number } | undefined;
 };
 
 export type TabParams = {
-  Inicio: undefined;
+  /** `notificacoes` (um carimbo de tempo) abre o pop-out do sino; vem de Mais > Notificações. */
+  Inicio: { notificacoes?: number } | undefined;
   Cartoes: { cartaoId?: string; t?: number } | undefined;
   Metas: undefined;
   Investimentos: undefined;
@@ -217,6 +221,7 @@ export function AppNavigator() {
   return (
     <AcoesAppProvider value={{ apagouTudo }}>
     <AccentProvider key={geracao}>
+    <EscalaFonteProvider>
     <OcultoProvider>
     <BancoProvider value={banco}>
       <NavigationContainer>
@@ -238,6 +243,7 @@ export function AppNavigator() {
               <Stack.Screen name="AparenciaConfig" component={AparenciaConfig} options={{ headerShown: true, title: "Aparência" }} />
               <Stack.Screen name="ApisVinculadas" component={ApisVinculadas} options={{ headerShown: true, title: "APIs e Integrações" }} />
               <Stack.Screen name="IdiomaConfig" component={IdiomaConfig} options={{ headerShown: true, title: "Idioma" }} />
+              <Stack.Screen name="PrivacidadeTermos" component={PrivacidadeTermos} options={{ headerShown: true, title: "Privacidade e termos" }} />
             </>
           ) : (
             <>
@@ -259,6 +265,7 @@ export function AppNavigator() {
       </NavigationContainer>
     </BancoProvider>
     </OcultoProvider>
+    </EscalaFonteProvider>
     </AccentProvider>
     </AcoesAppProvider>
   );

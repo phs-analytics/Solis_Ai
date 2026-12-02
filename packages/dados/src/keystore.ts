@@ -85,6 +85,15 @@ export async function salvarIdioma(idioma: string): Promise<void> {
   await SecureStore.setItemAsync(IDIOMA_ID, idioma);
 }
 
+const FONTE_ID = "solis_fonte_v1";
+/** Tamanho do texto escolhido em Aparência ("sm", "md", "lg" ou "xl"). Padrão: "md". */
+export async function lerTamanhoFonte(): Promise<string> {
+  return (await SecureStore.getItemAsync(FONTE_ID)) || "md";
+}
+export async function salvarTamanhoFonte(id: string): Promise<void> {
+  await SecureStore.setItemAsync(FONTE_ID, id);
+}
+
 import type { KdfParams } from "./vault.js";
 import { KDF_DEFAULTS } from "./vault.js";
 
@@ -140,7 +149,7 @@ export async function definirBiometria(ativo: boolean): Promise<void> {
 /** Tudo que o app guarda no cofre do Android e no armazenamento simples: chaves, preferências, tema, cor, idioma, Pluggy e brapi. */
 export async function removerTudoLocal(): Promise<void> {
   await Promise.all([
-    ...[SALT_ID, SALT_ID_BIO, PREFS_ID, COTACOES_ID, TEMA_ID, "solis_privacidade_v1", "solis_brapi_v1", "solis_cor_destaque_v1", "solis_idioma_v1", "solis_pluggy_v1"]
+    ...[SALT_ID, SALT_ID_BIO, PREFS_ID, COTACOES_ID, TEMA_ID, "solis_privacidade_v1", "solis_brapi_v1", "solis_cor_destaque_v1", "solis_idioma_v1", "solis_pluggy_v1", FONTE_ID]
       .map((id) => SecureStore.deleteItemAsync(id)),
     AsyncStorage.clear(),
   ]);

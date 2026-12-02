@@ -34,6 +34,11 @@ export async function ultimaSyncPluggy(banco: Banco): Promise<string | null> {
  * Busca contas e transações no Meu Pluggy e grava só no banco local.
  * Sem `forcar`, roda no máximo uma vez a cada 24h (o Meu Pluggy só atualiza nesse ritmo).
  */
+/** Ao desconectar: a próxima conexão (talvez outro banco) baixa os 90 dias de novo. */
+export async function esquecerSyncPluggy(banco: Banco): Promise<void> {
+  await banco.runAsync("DELETE FROM configuracoes WHERE chave = ?", [CHAVE_ULTIMA]);
+}
+
 export async function sincronizarPluggy(
   banco: Banco,
   cred: CredenciaisPluggy,

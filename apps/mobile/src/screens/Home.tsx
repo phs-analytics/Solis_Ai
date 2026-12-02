@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, RefreshControl, ScrollView, Share, StyleSheet, ToastAndroid, View, useWindowDimensions } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { progressoCiclo, saudacao, textoAnalise, type AnaliseSemana, type Notificacao, type PeriodoSaldo } from "@solis/core";
 import { atualizarMemoriaSolis, gerarRelatorioSemana, lerCredenciaisPluggy, lerPerfil, lerPrivacidade, lerUltimoRelatorio, marcarNotificacoesVistas, montarHome, montarNotificacoes, montarPainel, salvarPrivacidade, sincronizarPluggy, ultimaSyncPluggy } from "@solis/dados";
 import type { Painel, PrevisaoHome, ResumoHome, TipoConta } from "@solis/dados";
-import type { RootStackParams } from "../navigation";
+import type { RootStackParams, TabParams } from "../navigation";
 import { SafeScreen } from "../components/SafeScreen";
 import { Texto as Text } from "../components/Texto";
 import { Icone, type NomeIcone } from "../components/Icone";
@@ -160,6 +160,14 @@ export function Home() {
     setNotifs((n) => ({ ...n, naoVistas: 0 }));
     marcarNotificacoesVistas(banco).catch(() => {});
   }
+  // Mais > Notificações chega aqui com um carimbo novo a cada toque.
+  const pedidoNotif = useRoute<RouteProp<TabParams, "Inicio">>().params?.notificacoes;
+  useEffect(() => {
+    if (!pedidoNotif) return;
+    const t = setTimeout(() => { abrirNotificacoes().catch(() => {}); }, 250);
+    return () => clearTimeout(t);
+  }, [pedidoNotif]);
+
   function abrirNotificacao(n: Notificacao) {
     setNotifAberto(false);
     if (n.destino === "Metas") setTimeout(() => irAba("Metas"), 300);

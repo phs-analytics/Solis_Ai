@@ -1,5 +1,6 @@
 import { maiorSequenciaDias, type Divida, type FatosConquistas, type Noticia, type TaxasJuros } from "@solis/core";
 import type { Banco } from "../vault.js";
+import { hojeLocal } from "../home.js";
 
 function uuid(): string {
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
@@ -41,7 +42,7 @@ export async function salvarDivida(banco: Banco, d: Divida): Promise<string> {
   return id;
 }
 
-const hojeIso = () => new Date().toISOString().slice(0, 10);
+const hojeIso = () => hojeLocal();
 
 export async function quitarDivida(banco: Banco, id: string): Promise<void> {
   await banco.runAsync("UPDATE dividas SET quitada_em = ?, atualizado_em = ? WHERE id = ?", [hojeIso(), new Date().toISOString(), id]);

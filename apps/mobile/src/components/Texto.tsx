@@ -1,4 +1,5 @@
 import React, { forwardRef } from "react";
+import { useEscalaFonte } from "../contexto/EscalaFonte";
 import { StyleSheet, Text as RNText, TextInput as RNTextInput } from "react-native";
 import type { TextInputProps, TextProps, TextStyle } from "react-native";
 import Animated from "react-native-reanimated";
@@ -18,8 +19,8 @@ function peso(w: TextStyle["fontWeight"]): number {
  * cada peso é uma família própria e o peso junto da família vira "negrito falso".
  * Quem já passa fontFamily (sem fontWeight) não é alterado.
  */
-export function resolverFonte(style: TextProps["style"], entrada = false): TextStyle {
-  const f = (StyleSheet.flatten(style) ?? {}) as TextStyle;
+export function resolverFonte(style: TextProps["style"], entrada = false, escala = 1): TextStyle {
+  const f = escalar((StyleSheet.flatten(style) ?? {}) as TextStyle, escala);
   if (f.fontFamily && f.fontWeight === undefined) return f;
   const w = peso(f.fontWeight);
   const tabular = Array.isArray(f.fontVariant) && f.fontVariant.includes("tabular-nums");
@@ -32,14 +33,22 @@ export function resolverFonte(style: TextProps["style"], entrada = false): TextS
   return { ...f, fontFamily, fontWeight: undefined, ...apertado };
 }
 
+/** Tamanho escolhido em Aparência: multiplica o tamanho e a altura da linha (14 é o padrão do React Native). */
+function escalar(f: TextStyle, escala: number): TextStyle {
+  if (escala === 1) return f;
+  return { ...f, fontSize: (f.fontSize ?? 14) * escala, ...(f.lineHeight ? { lineHeight: f.lineHeight * escala } : {}) };
+}
+
 /** Substitui o Text do React Native: mesma API, com a tipografia do Solis. */
 export const Texto = forwardRef<React.ComponentRef<typeof RNText>, TextProps>(function Texto({ style, ...resto }, ref) {
-  return <RNText ref={ref} style={resolverFonte(style)} {...resto} />;
+  const { escala } = useEscalaFonte();
+  return <RNText ref={ref} style={resolverFonte(style, false, escala)} {...resto} />;
 });
 
 /** Substitui o TextInput do React Native. */
 export const Entrada = forwardRef<React.ComponentRef<typeof RNTextInput>, TextInputProps>(function Entrada({ style, ...resto }, ref) {
-  return <RNTextInput ref={ref} style={resolverFonte(style, true)} {...resto} />;
+  const { escala } = useEscalaFonte();
+  return <RNTextInput ref={ref} style={resolverFonte(style, true, escala)} {...resto} />;
 });
 
 export const TextoAnimado = Animated.createAnimatedComponent(Texto);

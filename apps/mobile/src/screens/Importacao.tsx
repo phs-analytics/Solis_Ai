@@ -65,10 +65,6 @@ export function Importacao() {
     }
   }
 
-  async function usarExemplo() {
-    await processar(`Data;Histórico;Valor\n15/11/2026;Mercado;-120,00\n15/11/2026;Salário;3000,00`, "csv");
-  }
-
   async function processar(texto: string, tipoArquivo: "ofx" | "csv") {
     await carregarContas();
     const resultado = tipoArquivo === "ofx" ? { ...parseOFX(texto), avisos: [] as string[] } : parseCSV(texto);
@@ -199,11 +195,6 @@ export function Importacao() {
         <Cartao>
           <Linha icone="bank" titulo="Arquivo OFX / QFX" desc="Formato padrão dos bancos brasileiros" aoTocar={() => selecionarArquivo("ofx")} rotulo="Importar arquivo OFX" />
           <Linha icone="file-invoice" titulo="Planilha CSV" desc="Exportada do Excel, Google Sheets…" aoTocar={() => selecionarArquivo("csv")} rotulo="Importar planilha CSV" />
-        </Cartao>
-
-        <SecaoTitulo titulo="SÓ PARA CONHECER" />
-        <Cartao realce>
-          <Linha icone="flask" titulo="Testar com exemplo" desc="Importa 2 lançamentos de exemplo" aoTocar={usarExemplo} rotulo="Testar com exemplo" />
         </Cartao>
 
         <Aviso tom="info" texto="Lançamentos que já existem (mesma data, valor e descrição) são reconhecidos e ignorados, então dá para importar o mesmo período duas vezes sem repetir." />

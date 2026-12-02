@@ -4,7 +4,7 @@ import { Texto as Text, Entrada as TextInput } from "../components/Texto";
 import { SafeScreen } from "../components/SafeScreen";
 import { useTema } from "../theme";
 import { useBanco } from "../contexto/BancoContext";
-import { criarLancamento, listarContas, listarCategorias, garantirCategoriasPadrao } from "@solis/dados";
+import { criarLancamento, listarContas, listarCategorias, garantirCategoriasPadrao, hojeLocal } from "@solis/dados";
 import type { Conta, Categoria, TipoLancamento } from "@solis/dados";
 import { parseDinheiro } from "../utils/dinheiro";
 import type { RootStackParams } from "../navigation";
@@ -20,8 +20,9 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
   const [tipo, setTipo] = useState<Tipo>(inicial?.tipo ?? "despesa");
   const [valor, setValor] = useState(inicial?.valorCentavos ? (inicial.valorCentavos / 100).toFixed(2).replace(".", ",") : "");
   const [descricao, setDescricao] = useState(inicial?.descricao ?? "");
-  const [data, setData] = useState(new Date().toISOString().slice(0, 10));
+  const [data, setData] = useState(hojeLocal());
   const [contaId, setContaId] = useState<string | null>(inicial?.contaId ?? null);
+  const [destinoId, setDestinoId] = useState<string | null>(null);
   const [categoriaId, setCategoriaId] = useState<string | null>(inicial?.categoriaId ?? null);
   const [contas, setContas] = useState<Conta[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -47,12 +48,26 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
       Alert.alert("Conta", "Selecione uma conta.");
       return;
     }
+    const destino = tipo === "transferencia" ? contas.find((ct) => ct.id === destinoId && ct.id !== contaId) : undefined;
+    if (tipo === "transferencia" && !destino) {
+      Alert.alert("Conta de destino", "Escolha para qual conta o dinheiro vai.");
+      return;
+    }
     setSalvando(true);
     try {
-      const valorFinal = tipo === "despesa" ? -Math.abs(centavos) : Math.abs(centavos);
-      await criarLancamento(banco, {
-        contaId, valorCentavos: valorFinal, descricao, categoriaId, data, tipo, recorrente: false,
-      });
+      if (destino) {
+        // Transferência: sai de uma conta e entra na outra, então o saldo total não muda.
+        const origem = contas.find((ct) => ct.id === contaId)!;
+        await banco.withTransactionAsync(async () => {
+          await criarLancamento(banco, { contaId, valorCentavos: -Math.abs(centavos), descricao: descricao || `Para ${destino.nome}`, categoriaId, data, tipo, recorrente: false });
+          await criarLancamento(banco, { contaId: destino.id, valorCentavos: Math.abs(centavos), descricao: descricao || `De ${origem.nome}`, categoriaId, data, tipo, recorrente: false });
+        });
+      } else {
+        const valorFinal = tipo === "despesa" ? -Math.abs(centavos) : Math.abs(centavos);
+        await criarLancamento(banco, {
+          contaId, valorCentavos: valorFinal, descricao, categoriaId, data, tipo, recorrente: false,
+        });
+      }
       onSalvo?.();
     } catch (e) {
       Alert.alert("Erro", "Não foi possível salvar o lançamento.");
@@ -122,7 +137,7 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
         />
 
         {/* Conta */}
-        <Text style={[s.rotulo, { color: c.textoSuave }]}>Conta</Text>
+        <Text style={[s.rotulo, { color: c.textoSuave }]}>{tipo === "transferencia" ? "Da conta" : "Conta"}</Text>
         <View style={s.row}>
           {contas.map((ct) => (
             <Pressable key={ct.id}
@@ -135,6 +150,28 @@ export function NovoLancamento({ onSalvo, inicial }: { onSalvo?: () => void; ini
             </Pressable>
           ))}
         </View>
+
+        {tipo === "transferencia" && (
+          <>
+            <Text style={[s.rotulo, { color: c.textoSuave }]}>Para a conta</Text>
+            {contas.length < 2 ? (
+              <Text style={{ color: c.textoSuave, fontSize: 13 }}>Crie uma segunda conta para transferir entre elas.</Text>
+            ) : (
+              <View style={s.row}>
+                {contas.filter((ct) => ct.id !== contaId).map((ct) => (
+                  <Pressable key={ct.id}
+                    style={[s.chip, { borderColor: c.borda, backgroundColor: destinoId === ct.id ? c.primario : c.superficie }]}
+                    onPress={() => setDestinoId(ct.id)}
+                    accessibilityRole="radio" accessibilityState={{ checked: destinoId === ct.id }}>
+                    <Text style={{ color: destinoId === ct.id ? c.sobrePrimario : c.textoSuave, fontWeight: "600", fontSize: 13 }}>
+                      {ct.nome}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </>
+        )}
 
         {/* Categoria */}
         <Text style={[s.rotulo, { color: c.textoSuave }]}>Categoria</Text>

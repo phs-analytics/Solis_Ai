@@ -1,7 +1,7 @@
 export { abrirBanco, fecharBanco, bancoCorrente, apagarBanco, registrarTentativaErrada, senhaConfere, trocarSenha, estadoTrocaSenha, conferirSenhaComLimite, esperaDesbloqueio, resetarTentativas, verificarBloqueio, gerarSalt, KDF_DEFAULTS } from "./vault.js";
 export type { EstadoTroca } from "./vault.js";
 export type { KdfParams, Banco } from "./vault.js";
-export { salvarSalt, lerSalt, lerPrefs, removerChave, lerConsentimentoCotacoes, salvarConsentimentoCotacoes, lerChaveBrapi, salvarChaveBrapi, lerTema, salvarTema, lerPrivacidade, salvarPrivacidade, lerCorDestaque, salvarCorDestaque, lerIdioma, salvarIdioma, biometriaAtiva, definirBiometria } from "./keystore.js";
+export { salvarSalt, lerSalt, lerPrefs, removerChave, lerConsentimentoCotacoes, salvarConsentimentoCotacoes, lerChaveBrapi, salvarChaveBrapi, lerTema, salvarTema, lerPrivacidade, salvarPrivacidade, lerCorDestaque, salvarCorDestaque, lerIdioma, salvarIdioma, lerTamanhoFonte, salvarTamanhoFonte, biometriaAtiva, definirBiometria } from "./keystore.js";
 export type { PreferenciaTema } from "./keystore.js";
 export { inicializarSchema, VERSAO_SCHEMA } from "./schema.js";
 export { exportarBackup, restaurarBackup, limparBackupTemporario, apagarTudo } from "./backup.js";
@@ -12,7 +12,7 @@ export { montarHome, hojeLocal } from "./home.js";
 export type { ResumoHome, PrevisaoHome } from "./home.js";
 export { lerCredenciaisPluggy, salvarCredenciaisPluggy, apagarCredenciaisPluggy } from "./pluggy/credenciais.js";
 export type { CredenciaisPluggy } from "./pluggy/credenciais.js";
-export { sincronizarPluggy, ultimaSyncPluggy } from "./pluggy/sincronizar.js";
+export { sincronizarPluggy, ultimaSyncPluggy, esquecerSyncPluggy } from "./pluggy/sincronizar.js";
 export type { ResultadoSync } from "./pluggy/sincronizar.js";
 export type { ContextoFinanceiro } from "./ia/analisador.js";
 export { montarPainel, listarMovsConta, gerarRelatorioSemana, lerUltimoRelatorio, atualizarMemoriaSolis } from "./painel.js";

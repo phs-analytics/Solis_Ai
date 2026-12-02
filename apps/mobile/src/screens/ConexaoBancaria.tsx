@@ -3,7 +3,7 @@ import { Alert, ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, V
 import { Texto as Text, Entrada as TextInput } from "../components/Texto";
 import { autenticarPluggy, listarContasPluggy } from "@solis/core";
 import {
-  lerCredenciaisPluggy, salvarCredenciaisPluggy, apagarCredenciaisPluggy, sincronizarPluggy, ultimaSyncPluggy,
+  lerCredenciaisPluggy, salvarCredenciaisPluggy, apagarCredenciaisPluggy, esquecerSyncPluggy, sincronizarPluggy, ultimaSyncPluggy,
 } from "@solis/dados";
 import { useTema } from "../theme";
 import { useBanco } from "../contexto/BancoContext";
@@ -84,6 +84,7 @@ export function ConexaoBancaria() {
         text: "Desconectar", style: "destructive",
         onPress: async () => {
           await apagarCredenciaisPluggy();
+          await esquecerSyncPluggy(banco).catch(() => {});
           setConectado(false);
           setClientId(""); setClientSecret(""); setItens("");
         },

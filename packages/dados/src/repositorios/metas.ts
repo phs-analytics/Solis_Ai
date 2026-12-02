@@ -90,8 +90,9 @@ export async function depositar(banco: Banco, id: string, centavos: number, desc
 
 export async function retirar(banco: Banco, id: string, centavos: number, descricao?: string): Promise<void> {
   await banco.runAsync(
-    "UPDATE metas SET atual_centavos = MAX(0, atual_centavos - ?) WHERE id = ?",
-    [centavos, id]
+    // Retirar abaixo do alvo tira a meta de "concluída".
+    "UPDATE metas SET atual_centavos = MAX(0, atual_centavos - ?), concluida = CASE WHEN MAX(0, atual_centavos - ?) >= alvo_centavos THEN 1 ELSE 0 END WHERE id = ?",
+    [centavos, centavos, id]
   );
   await banco.runAsync(
     "INSERT INTO metas_movimentos (id, meta_id, valor_centavos, descricao, criado_em) VALUES (?, ?, ?, ?, ?)",
