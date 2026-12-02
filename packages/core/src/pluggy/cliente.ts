@@ -67,14 +67,16 @@ export async function autenticarPluggy(clientId: string, clientSecret: string, f
 
 export async function listarContasPluggy(apiKey: string, itemId: string, f: Fetch = fetch): Promise<ContaPluggy[]> {
   const contas: ContaPluggy[] = [];
-  for (let page = 1; ; page++) {
+  // Sem totalPages na resposta, para na primeira página em vez de repetir para sempre.
+  for (let page = 1; page <= 50; page++) {
     const q = new URLSearchParams({ itemId, page: String(page), pageSize: "500" });
     const r = await chamar<{ results: ContaPluggy[]; totalPages: number }>(f, `/accounts?${q}`, {
       headers: { "X-API-KEY": apiKey },
     });
-    contas.push(...r.results);
-    if (page >= r.totalPages) return contas;
+    contas.push(...(r.results ?? []));
+    if (page >= (r.totalPages || 1)) break;
   }
+  return contas;
 }
 
 /** Transações de uma conta desde `dataDe` (AAAA-MM-DD), paginando pelo cursor `next`. */

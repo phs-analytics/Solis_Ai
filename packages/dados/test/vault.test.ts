@@ -30,7 +30,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 
 import * as SQLite from "expo-sqlite";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { abrirBanco, estadoTrocaSenha, fecharBanco, trocarSenha } from "../src/vault.js";
+import { abrirBanco, conferirSenhaComLimite, esperaDesbloqueio, estadoTrocaSenha, fecharBanco, registrarTentativaErrada, resetarTentativas, trocarSenha } from "../src/vault.js";
 
 describe("vault", () => {
   beforeEach(() => {
@@ -149,5 +149,45 @@ describe("vault", () => {
         await fecharBanco();
       });
     });
+  });
+});
+
+describe("esperas e conferência de senha com o app aberto", () => {
+  let store: Map<string, string>;
+  beforeEach(() => {
+    store = new Map();
+    vi.mocked(AsyncStorage.getItem).mockImplementation(async (k: string) => store.get(k) ?? null);
+    vi.mocked(AsyncStorage.setItem).mockImplementation(async (k: string, v: string) => { store.set(k, v); });
+    vi.mocked(AsyncStorage.removeItem).mockImplementation(async (k: string) => { store.delete(k); });
+  });
+
+  it("desbloqueio: sem espera até o 2º erro, 1 min no 3º, 5 min no 4º, e zerar limpa tudo", async () => {
+    await registrarTentativaErrada(); await registrarTentativaErrada();
+    expect(await esperaDesbloqueio()).toBe(0);
+    await registrarTentativaErrada();
+    const tres = await esperaDesbloqueio();
+    expect(tres).toBeGreaterThan(55_000); expect(tres).toBeLessThanOrEqual(60_000);
+    await registrarTentativaErrada();
+    expect(await esperaDesbloqueio()).toBeGreaterThan(4 * 60_000);
+    await resetarTentativas();
+    expect(await esperaDesbloqueio()).toBe(0);
+    expect(store.size).toBe(0);
+  });
+
+  it("apagar tudo e exportar usam a mesma contagem da troca de senha", async () => {
+    vi.mocked(SQLite.openDatabaseAsync).mockImplementation(async () => {
+      let chave = "";
+      return {
+        execAsync: vi.fn(async (sql: string) => {
+          const key = /PRAGMA key = '(.*)'/.exec(sql); if (key) chave = key[1]!;
+          if (sql.startsWith("SELECT") && chave !== "Certa#2026abcd") throw new Error("file is not a database");
+        }),
+        closeAsync: vi.fn().mockResolvedValue(undefined),
+      } as unknown as SQLite.SQLiteDatabase;
+    });
+    for (let i = 0; i < 5; i++) await expect(conferirSenhaComLimite("errada")).rejects.toThrow("não confere");
+    await expect(conferirSenhaComLimite("Certa#2026abcd")).rejects.toThrow("Tente de novo em 1 min");
+    store.clear();
+    await expect(conferirSenhaComLimite("Certa#2026abcd")).resolves.toBeUndefined();
   });
 });

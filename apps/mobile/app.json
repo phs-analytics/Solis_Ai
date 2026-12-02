@@ -2,7 +2,7 @@
   "expo": {
     "name": "Solis",
     "slug": "solis",
-    "version": "0.9.5",
+    "version": "0.9.6",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -11,7 +11,9 @@
     },
     "android": {
       "package": "io.github.phsanalytics.solis",
-      "versionCode": 6,
+      "versionCode": 7,
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.WRITE_EXTERNAL_STORAGE"],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -38,6 +40,7 @@
       ],
       "expo-sharing",
       "./plugins/withAndroidBuildConfig",
+      "./plugins/withEsconderNosRecentes",
       "expo-secure-store",
       [
         "expo-speech-recognition",

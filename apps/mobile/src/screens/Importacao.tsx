@@ -25,6 +25,7 @@ type LancamentoPreview = {
 };
 
 const dataBR = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso);
+const MAX_ARQUIVO_BYTES = 5 * 1024 * 1024;
 
 export function Importacao() {
   const c = useTema().cores;
@@ -49,6 +50,11 @@ export function Importacao() {
     if (escolha.canceled || !escolha.assets[0]) return;
     const uri = escolha.assets[0].uri;
     try {
+      // Extrato de verdade tem poucos KB; arquivo gigante travaria o app na leitura.
+      if ((escolha.assets[0].size ?? 0) > MAX_ARQUIVO_BYTES) {
+        Alert.alert("Arquivo grande demais", "O extrato pode ter até 5 MB. Exporte um período menor no app do banco.");
+        return;
+      }
       // shortcut: lê como UTF-8; extratos em Latin-1 podem trocar acentos — tratar se aparecer em aparelho real
       const texto = await FileSystem.readAsStringAsync(uri);
       await processar(texto, tipoArquivo);

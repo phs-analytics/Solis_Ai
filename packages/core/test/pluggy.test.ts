@@ -31,6 +31,13 @@ describe("cliente Pluggy", () => {
     expect((f.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toEqual({ "X-API-KEY": "k" });
   });
 
+  it("sem totalPages na resposta, lê uma página só e não fica em laço", async () => {
+    const f = vi.fn(async () => resposta({ results: [{ id: "c1" }] }));
+    const contas = await listarContasPluggy("k", "item", f as unknown as typeof fetch);
+    expect(contas.map((c) => c.id)).toEqual(["c1"]);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it("segue o cursor next das transações (cursor puro ou URL)", async () => {
     const f = vi.fn(async (url: string) => {
       if (!url.includes("after=")) return resposta({ results: [{ id: "t1" }], next: "cur2" });

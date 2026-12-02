@@ -6,7 +6,7 @@ import React, { useEffect, useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { lerTema, salvarTema, apagarTudo, apagarDadosSolisAI } from "@solis/dados";
+import { lerTema, salvarTema, apagarTudo, apagarDadosSolisAI, conferirSenhaComLimite } from "@solis/dados";
 import type { PreferenciaTema } from "@solis/dados";
 import { SafeScreen } from "../components/SafeScreen";
 import { Icone } from "../components/Icone";
@@ -152,7 +152,12 @@ export function Mais() {
   const alvoApagar = React.useRef<Parameters<typeof medir>[0] | null>(null);
   async function abrirApagar() { setOrigemApagar(await medir(alvoApagar.current)); setApagarAberto(true); }
   /** Devolve uma mensagem de erro, ou null quando apagou e o app voltou ao cadastro. */
-  async function apagarTudoAgora(): Promise<string | null> {
+  async function apagarTudoAgora(senha: string): Promise<string | null> {
+    try {
+      await conferirSenhaComLimite(senha);
+    } catch (e) {
+      return e instanceof Error ? `${e.message} Nada foi apagado.` : "Não deu para conferir a senha.";
+    }
     try {
       abortRef.current?.abort();
       liberarModelo();
@@ -285,11 +290,11 @@ export function Mais() {
             <LinhaNav
               icone="interrogation"
               titulo="Sobre o Solis"
-              desc="v0.9.4 • Offline-first • Apache-2.0"
+              desc="v0.9.6 • Offline-first • Apache-2.0"
               onPress={() =>
                 Alert.alert(
                   "Sobre o Solis",
-                  "Solis — organização financeira para todos.\n\nVersão 0.9.4 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
+                  "Solis — organização financeira para todos.\n\nVersão 0.9.6 (beta)\nCódigo aberto sob a licença Apache-2.0.\nÍcones: Uicons by Flaticon.\n\nSem anúncios, sem rastreadores, sem recomendação de investimentos.",
                   [{ text: "Fechar" }, { text: "Ver código", onPress: () => Linking.openURL("https://github.com/phs-analytics/Solis_Ai") }]
                 )
               }
@@ -297,7 +302,7 @@ export function Mais() {
           </GrupoCard>
         </Secao>
       </ScrollView>
-      <CertezaPopOut aberto={apagarAberto} origem={origemApagar} aoFechar={() => setApagarAberto(false)} aoApagar={apagarTudoAgora}
+      <CertezaPopOut aberto={apagarAberto} origem={origemApagar} aoFechar={() => setApagarAberto(false)} aoApagar={apagarTudoAgora} pedirSenha
         titulo="Apagar todos os dados" pergunta="Tem certeza?" aviso="Isso não tem volta. Nada fica guardado em outro lugar." botao="Apagar tudo agora"
         itens={["Contas, lançamentos, cartões, metas, orçamento e dívidas", "Seu perfil, a foto e o histórico do chat com a Solis AI", "Senha, biometria e chaves (Meu Pluggy e brapi)", "Preferências, backups temporários e o modelo da Solis AI baixado"]}
         notaFinal="Depois você volta para a tela de cadastro, como no primeiro uso."

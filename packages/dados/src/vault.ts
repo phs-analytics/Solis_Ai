@@ -77,17 +77,7 @@ export async function senhaConfere(senha: string): Promise<boolean> {
  * shortcut: backups .solis antigos continuam com a senha antiga; a tela avisa para exportar de novo.
  */
 export async function trocarSenha(atual: string, nova: string): Promise<void> {
-  const estado = await estadoTrocaSenha();
-  const agora = Date.now();
-  if (estado.bloqueadoAte > agora) {
-    const min = Math.ceil((estado.bloqueadoAte - agora) / 60_000);
-    throw new Error(`Muitas tentativas erradas. Tente de novo em ${min} min.`);
-  }
-  if (!(await senhaConfere(atual))) {
-    const { erros } = await registrarErroTroca();
-    throw new Error(`A senha atual não confere. Erros seguidos: ${erros}.`);
-  }
-  await zerarErrosTroca();
+  await conferirSenhaComLimite(atual);
   const banco = bancoCorrente();
   const aspas = (s: string) => s.replace(/'/g, "''");
   await banco.execAsync(`PRAGMA rekey = '${aspas(nova)}'`);
@@ -116,15 +106,27 @@ export function bancoCorrente(): Banco {
 // shortcut: AsyncStorage importado aqui para evitar dependência circular — mover para camada de serviço quando o app crescer
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+const CHAVE_ESPERA = "desbloqueio_bloqueado_ate";
+/** Espera depois do 3º e do 4º erro, para ninguém chegar ao 5º (que apaga tudo) em segundos. */
+const ESPERA_DESBLOQUEIO_MS: Record<number, number> = { 3: 60_000, 4: 5 * 60_000 };
+
 export async function registrarTentativaErrada(): Promise<number> {
   const atual = Number((await AsyncStorage.getItem(CHAVE_TENTATIVAS)) ?? "0");
   const novas = atual + 1;
   await AsyncStorage.setItem(CHAVE_TENTATIVAS, String(novas));
+  const espera = ESPERA_DESBLOQUEIO_MS[novas];
+  if (espera) await AsyncStorage.setItem(CHAVE_ESPERA, String(Date.now() + espera));
   return novas;
 }
 
+/** Milissegundos que faltam para poder tentar a senha de novo (0 = pode agora). */
+export async function esperaDesbloqueio(): Promise<number> {
+  const ate = Number((await AsyncStorage.getItem(CHAVE_ESPERA)) ?? "0") || 0;
+  return Math.max(0, ate - Date.now());
+}
+
 export async function resetarTentativas(): Promise<void> {
-  await AsyncStorage.removeItem(CHAVE_TENTATIVAS);
+  await Promise.all([AsyncStorage.removeItem(CHAVE_TENTATIVAS), AsyncStorage.removeItem(CHAVE_ESPERA)]);
 }
 
 // ── Erros na troca de senha (não apaga nada; a tela exige digital ou rosto a partir do 5º erro) ──
@@ -157,6 +159,24 @@ async function registrarErroTroca(): Promise<EstadoTroca> {
 
 async function zerarErrosTroca(): Promise<void> {
   await AsyncStorage.removeItem(CHAVE_TROCA);
+}
+
+/**
+ * Confere a senha com o app já aberto (trocar senha, apagar tudo, exportar backup).
+ * Lança erro se estiver em espera ou se a senha não conferir; erros seguidos aumentam a espera.
+ */
+export async function conferirSenhaComLimite(senha: string): Promise<void> {
+  const estado = await estadoTrocaSenha();
+  const agora = Date.now();
+  if (estado.bloqueadoAte > agora) {
+    const min = Math.ceil((estado.bloqueadoAte - agora) / 60_000);
+    throw new Error(`Muitas tentativas erradas. Tente de novo em ${min} min.`);
+  }
+  if (!(await senhaConfere(senha))) {
+    const { erros } = await registrarErroTroca();
+    throw new Error(`A senha não confere. Erros seguidos: ${erros}.`);
+  }
+  await zerarErrosTroca();
 }
 
 /** Retorna true e apaga o banco se o limite de tentativas foi atingido. */

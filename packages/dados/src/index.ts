@@ -1,4 +1,4 @@
-export { abrirBanco, fecharBanco, bancoCorrente, apagarBanco, registrarTentativaErrada, senhaConfere, trocarSenha, estadoTrocaSenha, resetarTentativas, verificarBloqueio, gerarSalt, KDF_DEFAULTS } from "./vault.js";
+export { abrirBanco, fecharBanco, bancoCorrente, apagarBanco, registrarTentativaErrada, senhaConfere, trocarSenha, estadoTrocaSenha, conferirSenhaComLimite, esperaDesbloqueio, resetarTentativas, verificarBloqueio, gerarSalt, KDF_DEFAULTS } from "./vault.js";
 export type { EstadoTroca } from "./vault.js";
 export type { KdfParams, Banco } from "./vault.js";
 export { salvarSalt, lerSalt, lerPrefs, removerChave, lerConsentimentoCotacoes, salvarConsentimentoCotacoes, lerChaveBrapi, salvarChaveBrapi, lerTema, salvarTema, lerPrivacidade, salvarPrivacidade, lerCorDestaque, salvarCorDestaque, lerIdioma, salvarIdioma, biometriaAtiva, definirBiometria } from "./keystore.js";

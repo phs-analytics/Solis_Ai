@@ -9,8 +9,11 @@ import { initLlama, type LlamaContext } from "llama.rn";
 import type { ContextoFinanceiro, RespostaIA } from "@solis/core";
 import { AVISO_INVESTIMENTO, ESTADOS, detectarIntencao, fatosParaModelo, flexaoDe, responder } from "@solis/core";
 
+// Versão fixa do repositório (commit) e o SHA-256 publicado pelo HuggingFace para o arquivo dessa versão.
+// Para trocar de modelo: atualizar os dois juntos (GET /api/models/<repo>/revision/main?blobs=true).
 const MODELO_URL =
-  "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+  "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+const MODELO_SHA256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e";
 const NOME_ARQUIVO = "solis-ai.gguf";
 
 function arquivoModelo(): File {
@@ -43,6 +46,12 @@ export async function baixarModelo(
   if (!resultado) {
     if (destino.exists) destino.delete();
     throw new Error("Download cancelado ou falhou");
+  }
+  // Arquivo diferente do publicado (corrompido ou trocado no caminho) não chega ao llama.rn.
+  const hash = await destino.digest("SHA-256");
+  if (hash !== MODELO_SHA256) {
+    destino.delete();
+    throw new Error("O arquivo baixado não confere com o original. Tente baixar de novo.");
   }
 }
 

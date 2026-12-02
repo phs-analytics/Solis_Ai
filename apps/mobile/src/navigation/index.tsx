@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Pressable } from "react-native";
+import { AppState, View, Pressable } from "react-native";
 import Animated, { useAnimatedStyle, withSpring, withTiming } from "react-native-reanimated";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
-import { lerPrefs, lerCredenciaisPluggy, sincronizarPluggy } from "@solis/dados";
+import { fecharBanco, lerPrefs, lerCredenciaisPluggy, sincronizarPluggy } from "@solis/dados";
 import type { Banco } from "@solis/dados";
 import { auxiliares, aplicarPreferenciaTema, useTema } from "../theme";
 import { AcoesAppProvider } from "../contexto/AcoesApp";
@@ -165,15 +165,22 @@ function Tabs() {
   );
 }
 
+/** Depois desse tempo fora do app, o cofre fecha e volta a pedir a senha. */
+const LIMITE_FORA_MS = 2 * 60_000;
+
 export function AppNavigator() {
   const [banco, setBanco] = useState<Banco | null>(null);
   const [configurado, setConfigurado] = useState<boolean | null>(null);
+  // Fechado por tempo fora do app: volta direto para a senha, sem passar pela boas-vindas.
+  const [travado, setTravado] = useState(false);
+  const abrir = useCallback((b: Banco) => { setTravado(false); setBanco(b); }, []);
   // Sobe a cada "apagar tudo": refaz os provedores e a navegação do zero, sem sobrar cor, idioma ou tela da pessoa anterior.
   const [geracao, setGeracao] = useState(0);
   const apagouTudo = useCallback(() => {
     liberarModelo();
     aplicarPreferenciaTema("sistema");
     setBanco(null);
+    setTravado(false);
     setConfigurado(false);
     setGeracao((g) => g + 1);
   }, []);
@@ -181,6 +188,24 @@ export function AppNavigator() {
   useEffect(() => {
     lerPrefs().then((p) => setConfigurado(p !== null)).catch(() => setConfigurado(false));
   }, []);
+
+  useEffect(() => {
+    if (!banco) return;
+    let saiuEm = 0;
+    const sub = AppState.addEventListener("change", (estado) => {
+      if (estado === "background") saiuEm = Date.now();
+      else if (estado === "active" && saiuEm) {
+        const fora = Date.now() - saiuEm;
+        saiuEm = 0;
+        if (fora >= LIMITE_FORA_MS) {
+          setTravado(true);
+          setBanco(null);
+          fecharBanco().catch(() => {});
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [banco]);
 
   useEffect(() => {
     if (!banco) return;
@@ -216,11 +241,11 @@ export function AppNavigator() {
             </>
           ) : (
             <>
-              <Stack.Screen name="Splash" component={Splash} />
+              {!travado && <Stack.Screen name="Splash" component={Splash} />}
               <Stack.Screen name="Acesso">
                 {({ route }) =>
                   configurado ? (
-                    <Desbloquear aoAbrir={setBanco} aoApagado={apagouTudo} />
+                    <Desbloquear aoAbrir={abrir} aoApagado={apagouTudo} />
                   ) : route.params?.entrar ? (
                     <RestaurarBackup aoAbrir={setBanco} />
                   ) : (

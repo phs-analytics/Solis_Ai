@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { View, StyleSheet } from "react-native";
+import { Alert, View, StyleSheet } from "react-native";
 import { Texto as Text, Entrada as TextInput } from "../components/Texto";
-import { registrarTentativaErrada, resetarTentativas, verificarBloqueio, apagarTudo } from "@solis/dados";
+import { biometriaAtiva, esperaDesbloqueio, registrarTentativaErrada, resetarTentativas, verificarBloqueio, apagarTudo } from "@solis/dados";
 import type { Banco } from "@solis/dados";
 import { entrar, SenhaErrada } from "../contexto/sessao";
 import { SafeScreen } from "../components/SafeScreen";
@@ -22,8 +22,18 @@ export function Desbloquear({ aoAbrir, aoApagado }: { aoAbrir: (b: Banco) => voi
     setCarregando(true);
     setErro("");
     try {
+      const espera = await esperaDesbloqueio();
+      if (espera > 0) {
+        const min = Math.ceil(espera / 60_000);
+        setErro(`Muitas senhas erradas. Espere ${min === 1 ? "1 minuto" : `${min} minutos`} para tentar de novo.`);
+        return;
+      }
+      const bioAntes = await biometriaAtiva();
       const banco = await entrar(senha);
       await resetarTentativas();
+      if (bioAntes && !(await biometriaAtiva())) {
+        Alert.alert("Biometria desligada", "As digitais ou o rosto deste celular mudaram, então o Solis passou a abrir só com a senha. Para ligar de novo, vá em Mais > Segurança do cofre.");
+      }
       aoAbrir(banco);
     } catch (e) {
       if (!(e instanceof SenhaErrada)) {
@@ -38,7 +48,9 @@ export function Desbloquear({ aoAbrir, aoApagado }: { aoAbrir: (b: Banco) => voi
         return;
       }
       const resta = MAX_TENTATIVAS - n;
-      setErro(`Senha errada. ${resta === 1 ? "Resta 1 tentativa" : `Restam ${resta} tentativas`} antes de apagar os dados.`);
+      const espera = await esperaDesbloqueio();
+      const pausa = espera > 0 ? ` Espere ${Math.ceil(espera / 60_000)} min para a próxima.` : "";
+      setErro(`Senha errada. ${resta === 1 ? "Resta 1 tentativa" : `Restam ${resta} tentativas`} antes de apagar os dados.${pausa}`);
     } finally {
       setCarregando(false);
     }

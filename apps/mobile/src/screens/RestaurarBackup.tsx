@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import { restaurarBackup } from "@solis/dados";
 import type { Banco } from "@solis/dados";
 import { Texto as Text, Entrada as TextInput } from "../components/Texto";
@@ -22,13 +23,16 @@ export function RestaurarBackup({ aoAbrir }: { aoAbrir: (b: Banco) => void }) {
     if (!senha || carregando) return;
     const escolha = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
     if (escolha.canceled || !escolha.assets[0]) return;
+    const uri = escolha.assets[0].uri;
     setCarregando(true);
     try {
-      await restaurarBackup(escolha.assets[0].uri, senha);
+      await restaurarBackup(uri, senha);
       aoAbrir(await entrar(senha));
     } catch (e) {
       Alert.alert("Não deu para restaurar", e instanceof Error ? e.message : "Tente novamente.");
     } finally {
+      // A cópia que o seletor fez no cache não fica para trás (é um segundo alvo para adivinhar a senha).
+      await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
       setCarregando(false);
     }
   }
