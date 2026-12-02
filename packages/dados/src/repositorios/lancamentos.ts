@@ -213,6 +213,21 @@ export async function aprenderCategoria(banco: Banco, descricao: string, categor
   return alvos.length;
 }
 
+export type Movimento = { id: string; contaId: string; valorCentavos: number; descricao: string; categoriaId: string | null; data: string; tipo: TipoLancamento };
+
+/**
+ * Para os gastos: lançamentos das contas e compras dos cartões (contaId "cartao:<id>"), de `de` até `ate`.
+ * Não serve para saldo de conta: compra no cartão não sai da conta.
+ */
+export async function listarMovimentosGasto(banco: Banco, de: string, ate: string, soCartao = false): Promise<Movimento[]> {
+  const rows = await banco.getAllAsync<Record<string, unknown>>(
+    `SELECT * FROM movimentos WHERE data BETWEEN ? AND ?${soCartao ? " AND conta_id LIKE 'cartao:%'" : ""} ORDER BY data DESC`, [de, ate]);
+  return rows.map((r) => ({
+    id: r.id as string, contaId: r.conta_id as string, valorCentavos: r.valor_centavos as number, descricao: (r.descricao as string) ?? "",
+    categoriaId: (r.categoria_id as string | null) ?? null, data: r.data as string, tipo: r.tipo as TipoLancamento,
+  }));
+}
+
 /** Resumo do mês: total de receitas, despesas e saldo do período */
 export async function resumoMes(
   banco: Banco,
@@ -223,7 +238,7 @@ export async function resumoMes(
   const ate = `${ano}-${String(mes).padStart(2, "0")}-31`;
   const rows = await banco.getAllAsync<{ tipo: string; total: number }>(
     `SELECT tipo, COALESCE(SUM(valor_centavos), 0) AS total
-     FROM lancamentos WHERE data BETWEEN ? AND ? GROUP BY tipo`,
+     FROM movimentos WHERE data BETWEEN ? AND ? GROUP BY tipo`,
     [de, ate]
   );
   const rec = rows.find((r) => r.tipo === "receita")?.total ?? 0;

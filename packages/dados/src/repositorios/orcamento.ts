@@ -49,7 +49,7 @@ export async function resumoOrcamentos(banco: Banco, mes: number, ano: number): 
     const de = `${ano}-${String(mes).padStart(2, "0")}-01`;
     const ate = `${ano}-${String(mes).padStart(2, "0")}-31`;
     const gastos = await banco.getAllAsync<{ total: number }>(
-      "SELECT COALESCE(SUM(ABS(valor_centavos)), 0) AS total FROM lancamentos WHERE categoria_id = ? AND tipo = 'despesa' AND data BETWEEN ? AND ?",
+      "SELECT COALESCE(SUM(ABS(valor_centavos)), 0) AS total FROM movimentos WHERE categoria_id = ? AND tipo = 'despesa' AND data BETWEEN ? AND ?",
       [orcamento.categoriaId, de, ate]
     );
     const gastosCentavos = gastos[0]?.total ?? 0;

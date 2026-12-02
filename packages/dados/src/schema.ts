@@ -5,7 +5,7 @@
 
 import type { Banco } from "./vault.js";
 
-export const VERSAO_SCHEMA = 10;
+export const VERSAO_SCHEMA = 11;
 
 export async function inicializarSchema(banco: Banco): Promise<void> {
   await banco.withTransactionAsync(async () => {
@@ -31,6 +31,7 @@ export async function inicializarSchema(banco: Banco): Promise<void> {
     if (versaoAtual < 8) await migrar_v8(banco);
     if (versaoAtual < 9) await migrar_v9(banco);
     if (versaoAtual < 10) await migrar_v10(banco);
+    if (versaoAtual < 11) await migrar_v11(banco);
   });
 }
 
@@ -283,5 +284,27 @@ async function migrar_v10(banco: Banco): Promise<void> {
 
     INSERT INTO _migracoes (versao, aplicada_em)
     VALUES (10, datetime('now'));
+  `);
+}
+
+// ── Migração v11: cartões do Meu Pluggy e a visão "movimentos" ──
+// Compra no cartão é gasto no dia da compra (valor positivo = compra, negativo = estorno).
+// "movimentos" junta lançamentos das contas e compras dos cartões para os gastos; o saldo das contas continua só em lancamentos.
+
+async function migrar_v11(banco: Banco): Promise<void> {
+  await banco.execAsync(`
+    ALTER TABLE cartoes ADD COLUMN externo_id TEXT;
+    ALTER TABLE lancamentos_cartao ADD COLUMN externo_id TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cartoes_externo ON cartoes(externo_id) WHERE externo_id IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_lanc_cartao_externo ON lancamentos_cartao(externo_id) WHERE externo_id IS NOT NULL;
+
+    CREATE VIEW IF NOT EXISTS movimentos AS
+      SELECT id, conta_id, valor_centavos, descricao, categoria_id, data, tipo FROM lancamentos
+      UNION ALL
+      SELECT l.id, 'cartao:' || f.cartao_id, -l.valor_centavos, l.descricao, l.categoria_id, l.data, 'despesa'
+      FROM lancamentos_cartao l JOIN faturas f ON f.id = l.fatura_id;
+
+    INSERT INTO _migracoes (versao, aplicada_em)
+    VALUES (11, datetime('now'));
   `);
 }

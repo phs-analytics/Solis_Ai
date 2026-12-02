@@ -3,7 +3,7 @@ import type { FatiaCategoria, PeriodoSaldo, Previsao } from "@solis/core";
 import type { Banco } from "./vault.js";
 import { listarContas, saldoConta } from "./repositorios/contas.js";
 import type { TipoConta } from "./repositorios/contas.js";
-import { listarLancamentos } from "./repositorios/lancamentos.js";
+import { listarLancamentos, listarMovimentosGasto } from "./repositorios/lancamentos.js";
 import type { TipoLancamento } from "./repositorios/lancamentos.js";
 import { listarRecorrentes } from "./repositorios/recorrentes.js";
 import { listarCategorias } from "./repositorios/categorias.js";
@@ -40,9 +40,11 @@ const somarDias = (iso: string, n: number) => {
 
 /** Tudo o que a tela inicial mostra, numa leitura do banco local. Nada sai do aparelho. */
 export async function montarHome(banco: Banco, hoje = hojeLocal()): Promise<ResumoHome> {
-  const [contas, ano, recorrentes, categorias, metas] = await Promise.all([
+  const [contas, ano, comprasCartao, recorrentes, categorias, metas] = await Promise.all([
     listarContas(banco),
     listarLancamentos(banco, { periodo: { de: somarDias(hoje, -DIAS_PERIODO["1A"]), ate: hoje } }),
+    // Compras no cartão contam como gasto no dia da compra, mas não mexem no saldo das contas (fora da série de saldo).
+    listarMovimentosGasto(banco, somarDias(hoje, -DIAS_PERIODO["1A"]), hoje, true),
     listarRecorrentes(banco),
     listarCategorias(banco),
     listarMetas(banco),
@@ -64,7 +66,7 @@ export async function montarHome(banco: Banco, hoje = hojeLocal()): Promise<Resu
 
   const de30 = somarDias(hoje, -30);
   const fluxo30 = { entradas: 0, saidas: 0 };
-  for (const l of ano) {
+  for (const l of [...ano, ...comprasCartao]) {
     if (l.data < de30 || l.tipo === "transferencia") continue;
     if (l.valorCentavos >= 0) fluxo30.entradas += l.valorCentavos;
     else fluxo30.saidas += -l.valorCentavos;
@@ -92,7 +94,7 @@ export async function montarHome(banco: Banco, hoje = hojeLocal()): Promise<Resu
   const previsoes = [...cadastradas, ...detectadas.filter((p) => !jaCadastradas.has(p.chave)).map((p) => ({ ...p, origem: "detectada" as const }))]
     .sort((a, b) => a.dataPrevista.localeCompare(b.dataPrevista));
 
-  const saidas = ano.map((l) => ({ data: l.data, centavos: l.valorCentavos, categoriaId: l.categoriaId, tipo: l.tipo }));
+  const saidas = [...ano, ...comprasCartao].map((l) => ({ data: l.data, centavos: l.valorCentavos, categoriaId: l.categoriaId, tipo: l.tipo }));
   const nomeCategoria = new Map(categorias.map((c) => [c.id, c.nome]));
   const m = metas[0];
 

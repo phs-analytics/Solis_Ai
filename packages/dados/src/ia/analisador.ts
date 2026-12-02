@@ -5,7 +5,7 @@
 
 import { resumirDividas, TAXAS_JUROS_RETRATO, type CartaoResposta, type ContextoFinanceiro } from "@solis/core";
 import type { Banco } from "../vault.js";
-import { listarLancamentos, resumoMes } from "../repositorios/lancamentos.js";
+import { listarMovimentosGasto, resumoMes } from "../repositorios/lancamentos.js";
 import { resumoOrcamentos } from "../repositorios/orcamento.js";
 import { listarMetas } from "../repositorios/metas.js";
 import { previsaoProximos30 } from "../repositorios/recorrentes.js";
@@ -29,7 +29,7 @@ export async function montarContexto(banco: Banco, agora = new Date()): Promise<
 
   const [resumo, lancamentos, orcamentosRaw, metasRaw, recorrentes, perfil, categorias, ativos, painel] = await Promise.all([
     resumoMes(banco, ano, mes),
-    listarLancamentos(banco, { periodo: "30d" }),
+    listarMovimentosGasto(banco, hojeLocal(new Date(agora.getTime() - 30 * DIA_MS)), hoje),
     resumoOrcamentos(banco, mes, ano),
     listarMetas(banco),
     previsaoProximos30(banco),

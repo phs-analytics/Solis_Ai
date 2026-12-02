@@ -15,3 +15,4 @@ export * from './dividas/index.js';
 export * from './conquistas.js';
 export * from './notificacoes.js';
 export * from './legal.js';
+export * from './cartoes.js';

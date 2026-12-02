@@ -18,7 +18,7 @@ export type PainelCofrinhos = {
   mov24: (Mov24 & { meta: string })[];
 };
 export type MovCartao = { id: string; dia: "hoje" | "ontem"; descricao: string; centavos: number; parcela: string | null; pagamento: boolean };
-export type PainelCartao = { id: string; nome: string; limiteCentavos: number; diaFechamento: number; faturaCentavos: number; mov: MovCartao[] };
+export type PainelCartao = { id: string; nome: string; limiteCentavos: number; diaFechamento: number; faturaCentavos: number; mov: MovCartao[]; /** Veio do Meu Pluggy: compras e pagamento chegam pelo banco. */ doBanco: boolean };
 export type Painel = { contas: PainelConta[]; cofrinhos: PainelCofrinhos | null; cartoes: PainelCartao[] };
 
 /** O que os pop-outs de contas, cofrinhos e cartões mostram: últimas 24 h, lido só do banco local. */
@@ -51,7 +51,7 @@ export async function montarPainel(banco: Banco, agora = new Date()): Promise<Pa
       `SELECT f.id, f.pago_em, (SELECT SUM(valor_centavos) FROM lancamentos_cartao WHERE fatura_id = f.id) AS total
        FROM faturas f WHERE f.cartao_id = ? AND f.pago = 1 AND f.pago_em >= ?`, [ct.id, desde]);
     return {
-      id: ct.id, nome: ct.nome, limiteCentavos: ct.limiteCentavos, diaFechamento: ct.diaFechamento, faturaCentavos: fat?.total ?? 0,
+      id: ct.id, nome: ct.nome, limiteCentavos: ct.limiteCentavos, diaFechamento: ct.diaFechamento, faturaCentavos: fat?.total ?? 0, doBanco: !!ct.externoId,
       mov: [
         ...pagas.map((p) => ({ id: `pg-${p.id as string}`, dia: "hoje" as const, descricao: "Pagamento da fatura", centavos: (p.total as number | null) ?? 0, parcela: null, pagamento: true })),
         ...compras.map((r) => ({
@@ -81,7 +81,7 @@ export async function gerarRelatorioSemana(banco: Banco, agora = new Date()): Pr
   const [movs, metas] = await Promise.all([
     banco.getAllAsync<Record<string, unknown>>(
       `SELECT l.data, l.valor_centavos, l.tipo, COALESCE(c.nome, 'Sem categoria') AS categoria
-       FROM lancamentos l LEFT JOIN categorias c ON c.id = l.categoria_id WHERE l.data >= ? AND l.data <= ?`, [de, hoje]),
+       FROM movimentos l LEFT JOIN categorias c ON c.id = l.categoria_id WHERE l.data >= ? AND l.data <= ?`, [de, hoje]),
     listarMetas(banco),
   ]);
   const r = analisarSemana(

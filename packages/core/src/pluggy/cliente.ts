@@ -25,6 +25,13 @@ export type ContaPluggy = {
   balance: number;
   currencyCode: string;
   itemId: string;
+  /** Só em cartão (type CREDIT). Campos da doc da Pluggy (Account.creditData); qualquer um pode vir null. */
+  creditData?: {
+    creditLimit?: number | null;
+    availableCreditLimit?: number | null;
+    balanceCloseDate?: string | null;
+    balanceDueDate?: string | null;
+  } | null;
 };
 
 export type TransacaoPluggy = {
@@ -35,6 +42,8 @@ export type TransacaoPluggy = {
   type: "CREDIT" | "DEBIT";
   status?: string;
   accountId: string;
+  /** Só em compra de cartão. A doc da Pluggy mostra só exemplo, sem dizer o que pode faltar. */
+  creditCardMetadata?: { installmentNumber?: number | null; totalInstallments?: number | null } | null;
 };
 
 async function chamar<T>(f: Fetch, caminho: string, init: RequestInit = {}): Promise<T> {

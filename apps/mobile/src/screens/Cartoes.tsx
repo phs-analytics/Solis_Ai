@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CompraCartaoPopOut, NovoCartaoPopOut, PagarFaturaPopOut } from "../components/cartoes/AcoesCartao";
 import { PanResponder, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient as Degrade, Path, Stop } from "react-native-svg";
@@ -86,6 +87,7 @@ export function Cartoes() {
   const [periodo, setPeriodo] = useState<Periodo>("Mês");
   const [larguraFolha, setLarguraFolha] = useState(0);
   const [olhoToques, setOlhoToques] = useState(0);
+  const [form, setForm] = useState<"novo" | "compra" | "pagar" | null>(null);
   const hoje = hojeLocal();
 
   const carregar = useCallback(async () => {
@@ -246,12 +248,17 @@ export function Cartoes() {
             <Text style={{ ...tipo.corpo(13), color: c.textoSuave }}>{sub}</Text>
             <Text style={{ ...tipo.display(22), color: c.texto }} accessibilityRole="header">{titulo}</Text>
           </View>
+          {estado === "carteira" && (
+            <Tocavel onPress={() => setForm("novo")} style={[s.redondo, { backgroundColor: c.superficie, borderColor: c.borda }]} accessibilityRole="button" accessibilityLabel="Adicionar cartão">
+              <Icone nome="plus" tamanho={20} cor={c.texto} />
+            </Tocavel>
+          )}
         </View>
 
         {cartoes.length === 0 ? (
           <View style={[s.card, { backgroundColor: c.superficie, borderColor: c.borda, padding: 20, gap: 6 }]}>
             <Text style={{ ...tipo.valor(17), color: c.texto }}>Nenhum cartão por aqui</Text>
-            <Text style={{ ...tipo.corpo(14), color: c.textoSuave }}>Conecte seu banco pelo Meu Pluggy (em Mais) e os cartões aparecem nesta carteira.</Text>
+            <Text style={{ ...tipo.corpo(14), color: c.textoSuave }}>Adicione um cartão pelo botão +, ou conecte seu banco pelo Meu Pluggy (em Mais) e os cartões aparecem nesta carteira.</Text>
           </View>
         ) : (
           <>
@@ -345,6 +352,16 @@ export function Cartoes() {
             {estado === "detalhe" && atual && (
               <Animated.View key={`det-${atual.id}`} entering={reduzir ? undefined : FadeInDown} style={{ gap: 14 }}>
                 <Limite k={atual} />
+                {!atual.doBanco && (
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <Tocavel onPress={() => setForm("compra")} style={[s.acao, { backgroundColor: c.primario }]} accessibilityRole="button" accessibilityLabel={`Nova compra no ${atual.nome}`}>
+                      <Text style={{ ...tipo.corpo(14, "semibold"), color: c.sobrePrimario }}>+ Compra</Text>
+                    </Tocavel>
+                    <Tocavel onPress={() => setForm("pagar")} style={[s.acao, { backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda }]} accessibilityRole="button" accessibilityLabel={`Pagar fatura do ${atual.nome}`}>
+                      <Text style={{ ...tipo.corpo(14, "semibold"), color: c.texto }}>Pagar fatura</Text>
+                    </Tocavel>
+                  </View>
+                )}
                 <View style={[s.linha, { justifyContent: "center", gap: 6, marginTop: -4 }]}>
                   <Icone nome="angle-small-left" tamanho={14} cor={c.primario} />
                   <Text style={{ ...tipo.corpo(11.5, "medium"), color: c.textoSuave }}>Arraste para a direita ou esquerda para virar o cartão</Text>
@@ -399,11 +416,15 @@ export function Cartoes() {
           </>
         )}
       </ScrollView>
+      <NovoCartaoPopOut aberto={form === "novo"} aoFechar={() => setForm(null)} aoSalvo={() => { setForm(null); carregar().catch(() => {}); }} />
+      <CompraCartaoPopOut aberto={form === "compra"} cartao={atual ?? null} aoFechar={() => setForm(null)} aoSalvo={() => { setForm(null); carregar().catch(() => {}); }} />
+      <PagarFaturaPopOut aberto={form === "pagar"} cartao={atual ?? null} aoFechar={() => setForm(null)} aoSalvo={() => { setForm(null); carregar().catch(() => {}); }} />
     </SafeScreen>
   );
 }
 
 const s = StyleSheet.create({
+  acao: { flex: 1, minHeight: 48, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   rolagem: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32, gap: 18 },
   cab: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 46 },
   redondo: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: "center", justifyContent: "center" },
