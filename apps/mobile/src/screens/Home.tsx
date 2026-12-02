@@ -291,6 +291,8 @@ export function Home() {
 
         {/* Cabeçalho: pílula do perfil e botões redondos */}
         <Animated.View key={`0-${entrada}`} entering={entra(0)} style={[s.linha, s.px]}>
+          {/* O wrapper dá largura definida ao perfil: "maxWidth: 62%" dentro do Tocavel (Pressable sem largura) espremia o nome. */}
+          <View style={{ flex: 1, minWidth: 0 }}>
           <Tocavel onPress={() => { irAba("Perfil"); }} style={s.perfil} accessibilityRole="button"
             accessibilityLabel={`Perfil de ${apelido}. ${saudacao(new Date().getHours()).replace("!", "")}`}>
             <View style={[s.avatar, { backgroundColor: c.primario }]}>
@@ -301,7 +303,7 @@ export function Home() {
               <Text style={{ fontFamily: tipo.marca(15).fontFamily, fontSize: 19, lineHeight: 24, color: c.texto }} numberOfLines={1}>{apelido}</Text>
             </View>
           </Tocavel>
-          <View style={{ flex: 1 }} />
+          </View>
           <Tocavel onPress={() => { tocar("olho"); alternarPrivacidade(); }} style={[s.redondo, { backgroundColor: c.superficie, borderColor: c.borda }]}
             accessibilityRole="switch" accessibilityState={{ checked: oculto }} accessibilityLabel={oculto ? "Mostrar valores" : "Esconder valores"}>
             <NavIcone nome="eye" riscado={oculto} tamanho={18} cor={c.texto} play={toques.olho ?? 0} />
@@ -695,7 +697,7 @@ const s = StyleSheet.create({
   mx: { marginHorizontal: 20 },
   linha: { flexDirection: "row", alignItems: "center" },
   brilhoTopo: { position: "absolute", top: 0, left: 0, right: 0, height: 260 },
-  perfil: { flexDirection: "row", alignItems: "center", minHeight: 48, maxWidth: "62%" },
+  perfil: { flexDirection: "row", alignItems: "center", minHeight: 48 },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   redondo: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center", marginLeft: 8 },
   bolinha: { position: "absolute", top: 9, right: 10, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },

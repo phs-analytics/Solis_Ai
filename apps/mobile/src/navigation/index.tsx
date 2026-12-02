@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AppState, View, Pressable } from "react-native";
 import Animated, { useAnimatedStyle, withSpring, withTiming } from "react-native-reanimated";
 import { NavigationContainer } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
@@ -132,6 +133,8 @@ function BotaoAba({ aba, ativo, instante, onPress }: { aba: (typeof ABAS)[number
 
 function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const c = useTema().cores;
+  // Edge-to-edge (Android 15+): sem somar a barra do sistema, as cápsulas ficam por baixo dos botões de navegação.
+  const { bottom: baixo } = useSafeAreaInsets();
   const atual = state.routes[state.index]?.name;
   const goTo = (name: string) => {
     const route = state.routes.find((r) => r.name === name);
@@ -146,7 +149,7 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   };
   const botao = (a: (typeof ABAS)[number]) => <BotaoAba key={a.name} aba={a} ativo={atual === a.name} instante={atual === "Perfil"} onPress={() => goTo(a.name)} />;
   return (
-    <View pointerEvents="box-none" style={{ position: "absolute", bottom: 20, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 8 }}>
+    <View pointerEvents="box-none" style={{ position: "absolute", bottom: 20 + baixo, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 8 }}>
       <View style={pilula}>{ABAS.filter((a) => !a.direita).map(botao)}</View>
       <View style={pilula}>{ABAS.filter((a) => a.direita).map(botao)}</View>
     </View>
